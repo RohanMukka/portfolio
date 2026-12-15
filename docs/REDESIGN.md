@@ -6,9 +6,11 @@ after every step.
 
 ## Where it stands
 
-- All redesign work lives on the branch `rohan/hero-redesign-wip`. `main` is
-  the live site (https://portfolio-rohan03.vercel.app, deployed by Vercel
-  from `main`) and stays untouched until the owner approves a merge.
+- The redesign was merged into `main` on 2026-12-15 (the owner's word), so
+  the 3D site is live at https://portfolio-rohan03.vercel.app (deployed by
+  Vercel from `main`). Machines without a GPU get the old site at
+  `/classic/`. Redesign work still starts on `rohan/hero-redesign-wip` and
+  reaches `main` only when the owner approves.
 - The page is one 3D story: a fixed WebGL stage behind every section where
   ~24k particles take a new shape per section (data stream → About haze
   → project network → Skills layer stack → Credentials crystal → ring around
@@ -503,6 +505,43 @@ after every step.
     `uAbout`, `frame.stops/stop/aboutAt`, `placeStops`) are deleted.
   - **The owner still wants a line in their own words** on why they do this
     work; the intro states only facts until then.
+- **No GPU → the classic site, and the merge to `main`** (2026-12-15). The
+  owner asked that machines without a graphics card get the old live site
+  (`main` before the merge, commit `a860d17`, no 3D) instead of lite mode,
+  then asked for the branch to go to `main`.
+  - `npm run classic` (`scripts/classic/build.mjs`) copies `a860d17`'s files
+    out of git, installs and builds them with base `/classic/` into
+    `public/classic/`, which is committed (Vercel builds only one branch).
+    It drops Google's verification file, points `/projects/fitprep.png` at
+    its own copy, strips the revoked Monkeytype key from the bundle (the
+    card fails either way, as it did live), and adds a canonical link to
+    `/`. The build is reproducible (same file hashes twice). Its copy is
+    frozen: "Software Engineer", and the project descriptions the audits
+    found wrong (SafeFlow, JAI).
+  - `index.html`'s first script runs the same GPU test as
+    `lib/rendering.ts` and, without fast WebGL, `location.replace`s to
+    `/classic/` (keeping the hash) before anything loads. It stays put on
+    `/classic` paths (no loop if the folder were ever missing), with
+    `?full`/`?lite` (remembered for the tab, as before), and for crawlers
+    and Lighthouse, so search and audits see the 3D page. Lite mode is now
+    reached only through `?lite`.
+  - `vercel.json`: the main rule's source is `/((?!classic/).*)` and lists
+    the new script's hash; `/classic/(.*)` has its own policy (Google
+    Fonts, the image hosts and APIs the old site uses) with the same other
+    headers; `/classic/assets/` is cached a year.
+  - `index.css`: `@source not "./public/classic"`, or Tailwind scans the
+    classic bundle and the 3D page's CSS grows 70 → 89 KB.
+  - `vite.config.ts`: dev serves `public/classic/index.html` at `/classic/`
+    (Vite would answer it with the 3D page, which then redirected forever).
+  - `npm run perf` serves folders' `index.html` and has two new checks: a
+    browser without a GPU lands on `/classic/`, and `/classic/` sets off no
+    policy violations while scrolled through. All pass with a GPU and with
+    `SOFTWARE_GL=1` (where the redirect really happens). In the preview
+    pane (software rendering) `/` opened `/classic/` once, with no broken
+    images or files, and `/?full` stayed on the 3D page.
+  - An older local About experiment (Doorways / Editorial switch,
+    2026-11-13, never committed) was superseded by Short path; it is kept
+    in `git stash` ("Local About WIP (Doorways/Editorial switch…").
 
 ## Upgrade plan: one step at a time
 
@@ -623,8 +662,10 @@ and approved before the next starts.
   Contact's heading carries `data-ring` (the ring follows it).
 - `src/stage/Labels.tsx`: HUD tags on Work's nodes and Skills' layers.
   `src/stage/store.ts`: hover focus, intro timing, label events (no three.js).
-- Lite mode (`src/lib/rendering.ts`): machines without a graphics card get no
-  WebGL; the hero paints the stream as a still SVG (`hero/LiteStream.tsx`).
+- Machines without a graphics card are sent to the classic site
+  (`public/classic/`, built by `npm run classic`) by `index.html`'s first
+  script. Lite mode (`src/lib/rendering.ts`: no WebGL; the hero paints the
+  stream as a still SVG, `hero/LiteStream.tsx`) is what `?lite` shows.
   `?full` / `?lite` in the URL force a mode for the tab.
 
 ## The owner's preferences (keep these)
@@ -666,7 +707,8 @@ npm run dev
 Then open http://localhost:3000 in a browser with hardware acceleration
 (Chrome on a laptop with a GPU). Useful while developing:
 
-- `?full` forces the 3D on a machine the site would put in lite mode.
+- `?full` forces the 3D on a machine the site would send to `/classic/`
+  (the preview pane is one).
 - `window.__stageStep(n, simDt)` (dev only) draws n frames by hand, for
   checking the scene when the tab is hidden and the browser has stopped
   animating (`simDt` 0 holds the shapes still; `window.__stageSetTime(t)`

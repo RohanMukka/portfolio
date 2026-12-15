@@ -3,6 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // No graphics card: open the classic site (the page without the 3D
+      // stage, public/classic/, built from `main` by `npm run classic`)
+      // before this one starts loading. The same test as src/lib/rendering.ts.
+      // `?full` or `?lite` keeps this page for the tab's visit; search
+      // engines and Lighthouse stay here too.
+      (function () {
+        try {
+          var query = new URLSearchParams(location.search);
+          if (query.has("full")) sessionStorage.setItem("render-mode", "full");
+          if (query.has("lite")) sessionStorage.setItem("render-mode", "lite");
+          if (location.pathname.indexOf("/classic") === 0 || sessionStorage.getItem("render-mode") || /bot|crawl|spider|slurp|Lighthouse/i.test(navigator.userAgent)) return;
+          var gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
+          var slow = !gl;
+          if (gl) {
+            var info = gl.getExtension("WEBGL_debug_renderer_info");
+            slow = !!info && /SwiftShader|Basic Render|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+            var lose = gl.getExtension("WEBGL_lose_context");
+            if (lose) lose.loseContext();
+          }
+          if (slow) location.replace("/classic/" + location.hash);
+        } catch (e) {}
+      })();
+    </script>
     <title>Rohan Mukka · AI/ML Engineer</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="description" content="Rohan Mukka, AI/ML engineer: retrieval that checks its own answers, MLOps with quality gates and drift retraining, and multi-agent systems that trace their own decisions." />

@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -26,6 +27,20 @@ const devViewsCounter = (): Plugin => ({
   },
 });
 
+// The classic site is a built page in public/classic/. Dev would answer
+// /classic/ with this page instead (Vercel serves the folder's index.html).
+const devClassic = (): Plugin => ({
+  name: 'dev-classic',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if (!/^\/classic\/?(\?|$)/.test(req.url ?? '')) return next();
+      res.setHeader('Content-Type', 'text/html');
+      res.end(fs.readFileSync(path.resolve(__dirname, 'public/classic/index.html')));
+    });
+  },
+});
+
 export default defineConfig({
   base: '/',
   server: {
@@ -36,6 +51,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     devViewsCounter(),
+    devClassic(),
   ],
   resolve: {
     alias: {

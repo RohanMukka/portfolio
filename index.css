@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The classic site (public/classic/) is built on its own; its bundle
+   isn't this page's source, so its class names stay out of this CSS. */
+@source not "./public/classic";
 
 /* The site's fonts, served from public/fonts (Latin subsets from Google
    Fonts, SIL Open Font License): one variable file per family covers every

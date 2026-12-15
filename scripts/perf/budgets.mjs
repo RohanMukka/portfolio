@@ -10,6 +10,8 @@
 //   headers   served with vercel.json's headers: its security policy lets
 //             the page's inline script run and blocks nothing it uses
 //             (including the footer cards' outside requests)
+//   classic   a browser without a graphics card is sent to /classic/, which
+//             loads under its own policy without violations
 //   axe       no WCAG 2.2 A/AA violations beyond the ones listed as known
 //
 // It counts things rather than timing them, so it holds on a CI machine
@@ -71,6 +73,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, ORIGIN);
   let file = path.join(DIST, decodeURIComponent(url.pathname));
+  if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
   if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     if (url.pathname.startsWith("/api/")) {
       res.writeHead(404).end();
@@ -219,6 +222,31 @@ const run = async () => {
     await sleep(3000);
     await atRest("case study open");
     check("security policy blocks nothing the page uses", blocked.length === 0, blocked.length ? blocked[0].slice(0, 160) : "no violations reported");
+
+    // The classic site (public/classic/), for machines without a graphics
+    // card. Where this one has a GPU, only the staying is checked.
+    const classic = await browser.newPage();
+    const classicBlocked = [];
+    classic.on("console", (m) => {
+      if (/Content Security Policy/i.test(m.text())) classicBlocked.push(m.text());
+    });
+    await classic.goto(`${ORIGIN}/`, { waitUntil: "load" });
+    const fast = await classic.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
+      return !!gl && !(info && /SwiftShader|Basic Render|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+    });
+    const landed = new URL(classic.url()).pathname;
+    check("no graphics card opens the classic site", landed === (fast ? "/" : "/classic/"), fast ? `this browser has a GPU; stayed on ${landed}` : `sent to ${landed}`);
+    await classic.goto(`${ORIGIN}/classic/`, { waitUntil: "load" });
+    await classic.waitForFunction(() => document.querySelector("#root")?.childElementCount > 0, { timeout: 30000 });
+    for (let y = 0; y < 30 && (await classic.evaluate(() => innerHeight + scrollY < document.body.scrollHeight - 2)); y++) {
+      await classic.mouse.wheel({ deltaY: 800 });
+      await sleep(250);
+    }
+    await sleep(2000);
+    check("classic site: policy blocks nothing", classicBlocked.length === 0, classicBlocked.length ? classicBlocked[0].slice(0, 160) : "no violations reported");
+    await classic.close();
 
     // Accessibility. axe goes in as an inline script, which the policy
     // rightly refuses; it's the test's, not the page's, so this step alone
