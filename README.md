@@ -1,70 +1,66 @@
-# Rohan Mukka Portfolio
+# Rohan Mukka's portfolio
 
-A premium, state-of-the-art portfolio website built to showcase high-performance web systems and creative engineering. Built with a focus on architectural integrity, fluid interactivity, and premium aesthetics.
+The source of [portfolio-rohan03.vercel.app](https://portfolio-rohan03.vercel.app):
+three projects up front, four more behind them, a case study for each, and one
+3D scene behind the page that takes a new shape for every section.
 
-## 🚀 Key Highlights
+## What's worth a look
 
-This isn't just a portfolio; it's a live demonstration of modern web engineering capabilities:
+- **The ReviewGuard case study** (`src/sections/work/proof/`). Choose what the
+  model sees and how it's tested, and the page shows the score that setup got,
+  with every fold marked. The numbers come out of the project's own result
+  files through `npm run data:reviewguard`; none are typed in by hand.
+- **Three projects you can try on the page** (`src/sections/work/try/`).
+  ReviewGuard's 45,954 reviews rain in as dots, and a button takes the date
+  away. NexusRAG finds a passage and checks an answer against it. SafeFlow
+  decides whether a crowd may go to the gate you pick. The last two run the
+  projects' own rules, ported from their code.
+- **The 3D scene** (`src/stage/`). About 24,000 points whose positions are
+  worked out on the GPU from a few random numbers each. It draws only while
+  something changes and then stops completely.
+- **X-Ray** (`src/xray/`). The page measuring itself: draw calls, passes,
+  memory and loading times. Open it from the footer.
+- **The budgets** (`scripts/perf/budgets.mjs`). Every push is built and checked
+  in a real browser: bundle sizes, no work at rest, no blocked requests, and no
+  WCAG 2.2 A or AA violations that axe can find.
 
-- **Adaptive Theming:** Seamless transition between **Royal Blue (Light)** and **Deep Indigo (Dark)** modes with synchronized asset coloring.
-- **Abstract Ambient Background:** A dynamic, multi-layered background system featuring drifting gradient orbs and topographic noise that reacts to scroll and mouse movements.
-- **Draggable "System Log" HUD:** An interactive floating monitor that tracks live section navigation, mouse vectors, and system events.
-- **Tech Infinity Ribbon:** An infinite-scrolling marquee showcasing a mastery of modern technologies (React, TS, Solidity, etc.).
-- **Magnetic Interaction UI:** Custom CTA components that utilize magnetic physics to "pull" the cursor and tilt toward user interaction.
-- **Interactive Marquee:** A custom-built, continuously scrolling "clothesline" physics animation for certifications using CSS keyframes.
-- **Glassmorphic Architecture:** A consistent design language using high-fidelity blur effects, translucent borders, and depth-aware shadows.
+## Running it
 
-## 🛠️ Tech Stack
-
-- **Core Framework:** React 19 (Vite)
-- **Language:** TypeScript (Strict Mode)
-- **Styling:** Tailwind CSS 4.0
-- **Animation:** Framer Motion 12.0
-- **Icons:** Lucide React
-- **Deployment:** Vercel (Edge Optimized)
-
-## 📁 Featured Work
-
-Mastery across Web, Machine Learning, and Systems:
-
-- **Web Engineering (Flagship)** – Current portfolio featuring advanced interaction systems.
-- **BEneFIT** – Decentralized fitness accountability using Ethereum smart contracts.
-- **Spend Smart** – Real-time personal finance visualization built with Firebase.
-- **Diagnostic AI** – Hybrid ML system for high-precision diagnostic insights using Python.
-- **FeeAutomation** – Enterprise automation tool for auditing and processing transactions.
-- **Emotion Recognition** – Deep learning classification of EEG signals for human emotion recognition.
-
-*Detailed links to all 10+ major repositories are available in the "Work" section of the live site.*
-
-## 🏗️ Project Architecture
+Needs Node 22.
 
 ```
-/public             # Static assets (Resume, local icons)
-/src
-  /components       # Reusable UI (HUD, Ribbon, Background, etc.)
-  /sections         # Main page sections (Hero, Projects, Education, Certifications)
-  /hooks            # Custom React hooks
-  App.tsx           # Layout Orchestration
-  index.css         # Design System & Global Variables
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-## 📊 Performance Metrics
+Without a graphics card the page shows a still picture instead of the 3D
+scene. `?full` and `?lite` in the address force one or the other for the tab.
 
-Optimized for near-perfect Lighthouse scores through systematic performance audits.
+```
+npm run build                     # production build in dist/
+npx tsc --noEmit                  # type check
+npm run perf                      # the budgets, on the build in dist/
+npm run og                        # redraw the link previews, public/og.png and og/
+npm run data:reviewguard          # rebuild the case study's numbers
+```
 
-- **FCP / LCP:** Optimized via lazy loading and lightweight asset management.
-- **Accessibility:** Semantic HTML5 and ARIA-conscious component design.
-- **SEO:** Optimized Meta Tags and structured data for search visibility.
+`npm run perf` uses the Chrome in `CHROME_PATH`, or the usual install place.
+Set `SOFTWARE_GL=1` on a machine without a graphics card.
 
-## 🎓 About the Author
+## Where things are
 
-**Rohan Mukka**
-MS Computer Science | University of Oklahoma
-Specializing in Full-Stack Scalability, Intelligent Automation, and Architectural Integrity.
+```
+index.html          the hero's text, readable before any script runs
+src/sections/       Hero, Projects, About, Skills, Credentials, FinalCTA, and the
+                    leading projects and case studies in work/
+src/data/           projects, case studies, diagrams and the saved results
+src/stage/          the 3D scene
+src/components/     navbar, footer, cursor, section headings
+src/lib/            theme, motion, scrolling, telemetry
+api/                view count and page statistics (Vercel functions, Upstash Redis)
+scripts/            budgets, link preview, case study data
+docs/REDESIGN.md    design decisions and what's next
+```
 
-- **GitHub:** [https://github.com/RohanMukka](https://github.com/RohanMukka)
-- **LinkedIn:** [https://linkedin.com/in/rohanmukka](https://linkedin.com/in/rohanmukka)
-
----
-
-*Built with passion and calculated engineering.*
+Built with React 19, TypeScript, Vite, Tailwind CSS 4, three.js and Framer
+Motion. Deployed by Vercel from `main`.

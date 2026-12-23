@@ -8,13 +8,15 @@ after every step.
 
 - The redesign was merged into `main` on 2026-12-15 (the owner's word), so
   the 3D site is live at https://portfolio-rohan03.vercel.app (deployed by
-  Vercel from `main`). Machines without a GPU get the old site at
-  `/classic/`. Redesign work still starts on `rohan/hero-redesign-wip` and
+  Vercel from `main`). Machines without a GPU get the same page with a
+  still picture (lite mode). Redesign work still starts on `rohan/hero-redesign-wip` and
   reaches `main` only when the owner approves.
 - The page is one 3D story: a fixed WebGL stage behind every section where
-  ~24k particles take a new shape per section (data stream → About haze
-  → project network → Skills layer stack → Credentials crystal → ring around
-  Contact's "Let's talk."). Dark theme by default; light theme kept.
+  ~24k particles take a new shape per section (data stream → project network
+  → About haze → ring around Contact's "Let's talk."). Dark theme by default;
+  light theme kept. The page is Hero, Work, About, Skills, Credentials,
+  Contact. Entries below are in the order things happened; where two
+  disagree, the later one wins.
 - Steps 1 (cinematic lens), 2 (camera flight), 3 (scroll-pinned scenes),
   4 (playable particles), 5 (3D transitions) and 6 (custom cursor) are
   done and approved. Step 7 (real project media) is built and waits for
@@ -505,43 +507,173 @@ after every step.
     `uAbout`, `frame.stops/stop/aboutAt`, `placeStops`) are deleted.
   - **The owner still wants a line in their own words** on why they do this
     work; the intro states only facts until then.
-- **No GPU → the classic site, and the merge to `main`** (2026-12-15). The
-  owner asked that machines without a graphics card get the old live site
-  (`main` before the merge, commit `a860d17`, no 3D) instead of lite mode,
-  then asked for the branch to go to `main`.
-  - `npm run classic` (`scripts/classic/build.mjs`) copies `a860d17`'s files
-    out of git, installs and builds them with base `/classic/` into
-    `public/classic/`, which is committed (Vercel builds only one branch).
-    It drops Google's verification file, points `/projects/fitprep.png` at
-    its own copy, strips the revoked Monkeytype key from the bundle (the
-    card fails either way, as it did live), and adds a canonical link to
-    `/`. The build is reproducible (same file hashes twice). Its copy is
-    frozen: "Software Engineer", and the project descriptions the audits
-    found wrong (SafeFlow, JAI).
-  - `index.html`'s first script runs the same GPU test as
-    `lib/rendering.ts` and, without fast WebGL, `location.replace`s to
-    `/classic/` (keeping the hash) before anything loads. It stays put on
-    `/classic` paths (no loop if the folder were ever missing), with
-    `?full`/`?lite` (remembered for the tab, as before), and for crawlers
-    and Lighthouse, so search and audits see the 3D page. Lite mode is now
-    reached only through `?lite`.
-  - `vercel.json`: the main rule's source is `/((?!classic/).*)` and lists
-    the new script's hash; `/classic/(.*)` has its own policy (Google
-    Fonts, the image hosts and APIs the old site uses) with the same other
-    headers; `/classic/assets/` is cached a year.
-  - `index.css`: `@source not "./public/classic"`, or Tailwind scans the
-    classic bundle and the 3D page's CSS grows 70 → 89 KB.
-  - `vite.config.ts`: dev serves `public/classic/index.html` at `/classic/`
-    (Vite would answer it with the 3D page, which then redirected forever).
-  - `npm run perf` serves folders' `index.html` and has two new checks: a
-    browser without a GPU lands on `/classic/`, and `/classic/` sets off no
-    policy violations while scrolled through. All pass with a GPU and with
-    `SOFTWARE_GL=1` (where the redirect really happens). In the preview
-    pane (software rendering) `/` opened `/classic/` once, with no broken
-    images or files, and `/?full` stayed on the 3D page.
+- **The merge to `main`** (2026-12-15), when machines without a GPU also
+  started getting the old site at `/classic/`. Plan step 7 replaced that; the
+  old site is commit `a860d17`.
   - An older local About experiment (Doorways / Editorial switch,
     2026-11-13, never committed) was superseded by Short path; it is kept
     in `git stash` ("Local About WIP (Doorways/Editorial switch…").
+
+- **Seventh review (2026-12-23):** the owner has the review and its plan as
+  documents. Earlier audits checked the site against the READMEs;
+  this one checked it against the code. The owner asked for one plan, done
+  one step at a time. **Check a claim in the repo's code before it goes on
+  the site.** The steps: 1 correct the claims; 2 ReviewGuard's paper, poster
+  and co-author; 3 the visit statistics; 4 résumé, job and GitHub; 5 the
+  projects behind the claims; 6 cut the page down; 6b review and fix the UI
+  and UX; 7 `/classic/`, README and dead files; 8 prove the 37 days; 9 new
+  first screen; 10 take the date away; 11 test my own claims; 12 the ending;
+  13 phone, motion settings and links; 14 try it on real people.
+- **Plan step 1 (correct the claims)**: words only, in the hero's sub-line (and `index.html`, with the
+  meta description), `projects.ts`, `caseStudies.ts`, `diagrams.ts` and
+  `about/chapters.ts`. Projects now say what their code does, and targets
+  are called targets. The headline stays until step 9, so `og.png` is
+  unchanged.
+- **Plan steps 2 and 3**: ReviewGuard
+  has a Paper button and its case study a "The paper" section naming the
+  co-author. The two statistics endpoints import `./_telemetry.js` with its
+  extension, which Vercel's ES modules need; confirm live after a push.
+- **Plan step 6 (cut the page down)**, partly undone on 2026-12-23 (below):
+  - Work comes straight after the hero. Three projects lead in the page's
+    normal flow (`LEAD_COUNT`), four more get a line each, and the other ten
+    sit behind "Show the other 10 projects". The pinned tour, its filters
+    and hover previews are gone.
+  - The 3D network has one node per project named on the page (7,
+    `FEATURED_TITLES`); a node lights while its project is mid-screen or its
+    line is hovered. Tags carry the name only, on a plate so the network's
+    lines don't run through it.
+  - About follows the work in short rows, with the two degrees at the end
+    and the current job.
+  - Skills, Architecture and Credentials are gone, with their 3D shapes.
+    So are the Portfolio and Course Builder projects.
+  - At 1366×768 the page is 9.3 screens, and ReviewGuard's heading shows
+    within the second.
+- **Plan step 6b (UI and UX review)**, worst first:
+  - The floating Résumé and Back to top buttons sat on the page's own links
+    and grades on tablets. They're gone: the navbar carries Résumé, and its
+    name goes back to the top.
+  - "Read the case study" is the filled button; Code was.
+  - On phones and tablets the ring ran through "Available for work"; the
+    line now sits with the email.
+  - The glow round a bright point ended in a square: the bloom's kernels were
+    cut off too early (`gaussian` in `post.ts`).
+  - The light theme's network was thin grey dust: brighter (`DIM`).
+  - Contact's ring showed small beside Work and About's text as a stray
+    circle: it now waits until the camera leaves About.
+  - Contact's text started 24 px left of the other sections; the hero, the
+    navbar and the footer now share one edge as well.
+  - A failed contact form showed a tick. Its fields now autofill.
+  - Phones: the hero's links are two by two, small caps are 11 px, the case
+    study's stack runs in lines, and Contact is shorter.
+  - The case study's bar is solid, so text no longer shows through it.
+  - The second section counter is gone (the navbar has one).
+- **Plan step 7 (classic page, README, dead files)**:
+  - `/classic/` is gone. It was frozen, so it kept claims step 1 corrected.
+    Machines without a graphics card get this page with a still picture
+    instead of the 3D (`src/lib/rendering.ts`, `?lite`), which is what the
+    review recommended. `/classic/` and `/resume.pdf` redirect
+    (`vercel.json`), and `npm run perf` checks the still page.
+  - The README describes this site rather than the one before it.
+  - Deleted: `Experience.tsx`, `ThemeToggle`, the two old résumé and portrait
+    copies, tool icons, and settings files nothing read.
+- **Previous hero, ReviewGuard's chart, pinned projects (2026-12-23)**: the
+  owner's requests after seeing the steps below and above.
+  - The hero is the particle name again (`src/sections/Hero.tsx`). The chart
+    heroes, the `?hero=` switch and the stage's chart code are deleted.
+  - **The dates are not real.** For all 45,954 rows of `yelpchi.csv`, date =
+    2010-01-01 00:00 + the number in `review_id`, in minutes, so a column of
+    the chart is 1,440 IDs, not a day. Never say days or dates posted; say
+    "my copy of the data".
+  - The chart rains in beside ReviewGuard
+    (`src/sections/work/try/ReviewChart.tsx`, a 2D canvas that draws only
+    while dots move; layout in `src/lib/reviewChart.ts`).
+  - The three leads are one pinned stage (`work/Leads.tsx`): the camera flies
+    node to node (`placeTour` in `scene.ts`), text on the left, the working
+    piece on the right. Phones, windows under 600 px tall and lite mode get
+    them in normal flow.
+  - The next four share one panel that changes as you point at, focus or tap
+    a name (`work/Explorer.tsx`).
+- **After the projects, the previous look (2026-12-23)**: the owner liked the
+  page up to the projects and not what followed.
+  - Order: Hero, Work, About, Skills, Credentials, Contact. Skills (the
+    sentence that paints, the four rings that lock into place) and Credentials
+    (the crystal, GPAs, certificates) are back from `8e4ca2a`, with a shorter pin (190vh, was 260vh). The stage has six
+    places again (`world.ts`, `timeline.ts`).
+  - About lights the step being read and dims the rest, as the old path did.
+    The degrees are only in Credentials.
+  - Contact is the old layout from `8e4ca2a` (the four labelled fields, the
+    sentence above the email), plus the resume button.
+  - About, Skills, Credentials and Contact sit in the centred `max-w-6xl`
+    column; only the hero and Work use the wide 120rem edge.
+- **A moment for each top project (2026-12-23)**: the owner likes
+  ReviewGuard's rain, so NexusRAG and SafeFlow got their own.
+  - The dots are 2D, in each panel (`work/try/dots.ts`), not on the 3D stage:
+    they stand next to the thing they explain, work in lite mode and on phones,
+    and leave the stage script alone.
+  - NexusRAG (`Retrieval.tsx`, `Pages.tsx`), one thing at a time: three pages
+    of text, then a passage on each lights up and is pulled down to the
+    source, then the answer check with two answers to pick. The pages are an
+    illustration, no numbers. Typing your own answer is in the case study only
+    (`AnswerCheck.tsx`): all of it at once made the panel crowded and the
+    pages tiny on a laptop.
+  - SafeFlow (`Reroute.tsx`): a crowd fills the gates as full as the demo data
+    says, a group waits at the full one and goes to the gate the visitor picks,
+    or is turned back when the rule refuses.
+  - Paused motion shows each scene finished.
+- **Stills without a graphics card (2026-12-23)**: Skills, Credentials, the
+  Work heading and Contact were bare there, so `components/LiteStill.tsx`
+  shows each section's 3D shape as a picture (`LiteShape.tsx`, a canvas
+  painted once; its script loads only in lite mode). Under 1024 px only
+  Contact's ring shows, since the others would sit on the text. Check with
+  Chrome's `--disable-gpu --disable-software-rasterizer`, or `?lite`.
+- **The change between the top projects (2026-12-23, the owner picked "stack"
+  over boxes turning on a ring and boxes breaking into dots)**: the boxes
+  stay; what felt flat was getting from one to the next. Each project holds
+  still, then the next box comes up from below, tilted back, and lands on top
+  (`tourChange` and `settle` in `stage/store.ts`, `work/change.ts`).
+  - The first version went by too fast. A change now takes about 95% of a
+    screen of scrolling, with 75% at rest between, and a quick flick still
+    takes about a second to land: what's drawn follows the scroll at a
+    limited speed, and the wheel itself is never held (`Leads.tsx`).
+  - Stop part way and the change finishes by itself on the nearest project.
+    Only the drawing moves, not the page.
+  - Names roll letter by letter behind a mask, then the tagline, then the
+    details; screen readers get the whole name. The first project arrives and
+    the last leaves the same way.
+  - In place, a box leans toward the pointer with a light on its edge.
+  - Phones and lite mode: normal scrolling, boxes tilt up into place. Paused
+    motion: a crossfade.
+  - Tried and dropped the same day: ReviewGuard full screen with no box.
+- **ReviewGuard's data**: `npm run data:reviewguard-days` counts the raw file
+  in ReviewGuard's repo into `src/data/proof/reviewguard-days.json`;
+  `scripts/proof/reviewguard-ranks.py` ranks the reviews for the chart's
+  second and third steps (0.965 → 0.73 → 0.917). An earlier first screen
+  drew the same reviews full size; the owner chose the name in particles.
+- **Plan step 13 (motion, addresses, previews)**:
+  - Motion still plays for everyone, since the owner's own computer asks for
+    less and the preference below stands. The navbar's pause
+    button turns it off (`src/lib/motion.ts`). Paused, sections fade in without moving and
+    scrolling isn't smoothed.
+  - Case studies live at `/work/<slug>` (`src/lib/caseStudyPath.ts`); old
+    `#/work/<slug>` links still open them. The build writes a page for each
+    (`scripts/pages.ts`) with its own title and preview picture. `npm run og`
+    redraws the pictures from the site's own data.
+  - A skip link comes first for the keyboard, and in-page links move its focus.
+- **Second UI pass**:
+  - NexusRAG and SafeFlow each have a piece that runs on the page
+    (`src/sections/work/try/`), beside their description and in their case
+    study: NexusRAG's word-matching answer check (`src/lib/answerCheck.ts`)
+    and SafeFlow's reroute rule on its own demo stadium (`src/lib/gates.ts`).
+    Both are ports of the projects' code; change them only with it.
+    ReviewGuard's piece is its chart. The network's name tags hide
+    while one is on screen.
+  - One left edge for the whole page (24 px on phones, 56 px above), instead
+    of the hero and navbar at one and the sections at another. Type grows a
+    step from 1800 px wide.
+  - The big grey out-of-focus dust discs are gone (they read as smudges), and
+    the floor of lights is fainter behind text.
+  - Three case-study numbers that only the READMEs claimed (NexusRAG's 50 ms,
+    StreamSense's 40%, EduLens's 3.2 s) gave way to ones the code shows.
 
 ## Upgrade plan: one step at a time
 
@@ -558,7 +690,7 @@ and approved before the next starts.
    a floor of light points lies below. The owner compared three flight
    speeds and kept the original: the flight spans 0.8 screen heights of
    scroll (`timeline.ts`) and the camera eases at rate 4.5 (`scene.ts`).
-3. ✅ **Scroll-pinned scenes**:
+3. ✅ **Scroll-pinned scenes** (all removed by plan step 6):
    - Work is a guided tour (`src/sections/work/WorkTour.tsx`): the scene
      pins and the camera flies close to each featured project's node in
      turn while a caption beside it changes (number, name, tagline, fact,
@@ -657,15 +789,14 @@ and approved before the next starts.
 - `src/stage/world.ts`: where each chapter's place is, the rest view of
   each, and the camera path between them. Shapes are written in their
   place's own frame (rest view on +z, 10 units away) and carried to it.
-- `src/stage/timeline.ts`: sections carry `data-chapter="hero|about|work|
-  skills|credentials|contact"`; the stage reads scroll progress from them.
+- `src/stage/timeline.ts`: sections carry `data-chapter="hero|work|
+  about|skills|credentials|contact"`; the stage reads scroll progress from them.
   Contact's heading carries `data-ring` (the ring follows it).
 - `src/stage/Labels.tsx`: HUD tags on Work's nodes and Skills' layers.
   `src/stage/store.ts`: hover focus, intro timing, label events (no three.js).
-- Machines without a graphics card are sent to the classic site
-  (`public/classic/`, built by `npm run classic`) by `index.html`'s first
-  script. Lite mode (`src/lib/rendering.ts`: no WebGL; the hero paints the
-  stream as a still SVG, `hero/LiteStream.tsx`) is what `?lite` shows.
+- Machines without a graphics card run in lite mode (`src/lib/rendering.ts`:
+  no WebGL; the hero paints the stream as a still SVG,
+  `hero/LiteStream.tsx`).
   `?full` / `?lite` in the URL force a mode for the tab.
 
 ## The owner's preferences (keep these)
@@ -692,10 +823,9 @@ and approved before the next starts.
 - Commits authored solely by Rohan Mukka <rohanmukka09@gmail.com>, with no
   Co-Authored-By or Claude trailers (see CLAUDE.md). Check with
   `git log --format='%an <%ae>'` before pushing.
-- Commit on `rohan/hero-redesign-wip`; push only when the owner asks; never
-  push or merge to `main` until the owner approves. main's one commit the
-  branch lacked (a860d17) was merged in on 2026-10-30 keeping the branch's
-  files, so merging the branch into `main` is now conflict-free.
+- Show the change on the owner's laptop first. Once the owner approves it,
+  commit and push to `main` (the owner's rule since 2026-12-23). Pull the
+  latest first.
 
 ## Running it
 
@@ -707,7 +837,7 @@ npm run dev
 Then open http://localhost:3000 in a browser with hardware acceleration
 (Chrome on a laptop with a GPU). Useful while developing:
 
-- `?full` forces the 3D on a machine the site would send to `/classic/`
+- `?full` forces the 3D on a machine that would get lite mode
   (the preview pane is one).
 - `window.__stageStep(n, simDt)` (dev only) draws n frames by hand, for
   checking the scene when the tab is hidden and the browser has stopped
