@@ -690,6 +690,8 @@ after every step.
 - **"Try it" (same review; the owner chose the button's words)**: the city is
   also a game. Hold to swing, let go to fly, from the R to the last A (mouse, touch, Space or
   Enter; Escape closes it). Nothing starts by itself.
+  - The words never say or suggest that the owner trained the network by
+    hand: "a small neural network", "the AI", and what it did to learn.
   - The rules are `src/lib/swing.ts`, pure and in fixed steps, so the page and
     the training run the same code. A fall puts him back on the last letter
     he got past.
@@ -705,7 +707,7 @@ after every step.
     and 57 in none, so a visitor starts against 4 and moves up by winning.
     57 can be beaten by hand: a scripted player who knows every letter by
     heart, sees 0.2 s late and slips by 50 ms wins about 98% of races. "You
-    beat my AI." is kept for beating 57.
+    beat the AI." is kept for beating 57.
   - "You" and "AI" are written over the two all race long, the AI is one flat
     blue behind Runner in full colour, and the two stand apart at the start
     (the owner couldn't tell which one was the player). Only the drawing is

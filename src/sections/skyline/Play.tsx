@@ -201,10 +201,10 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
 
       {!open && (
         <div className="absolute left-6 md:left-14 top-4 flex items-center gap-4">
-          <button ref={opener} type="button" aria-label="Try it: race the AI I trained" onClick={() => begin("race")} className={`${MAIN} pointer-events-auto`}>
+          <button ref={opener} type="button" aria-label="Try it: race a small neural network" onClick={() => begin("race")} className={`${MAIN} pointer-events-auto`}>
             Try it
           </button>
-          <p aria-hidden="true" className="text-sm text-primary-secondary">Race the AI I trained</p>
+          <p aria-hidden="true" className="text-sm text-primary-secondary">Race a small neural network</p>
         </div>
       )}
 
@@ -267,7 +267,7 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
           {view.at === "result" ? (
             <>
               <p className="text-xl md:text-2xl font-semibold tracking-tight text-primary-text">
-                {view.rival && view.you >= view.rival ? `Generation ${rivals[view.level].generation} got you.` : view.level === rivals.length - 1 ? "You beat my AI." : `You beat generation ${rivals[view.level].generation}.`}
+                {view.rival && view.you >= view.rival ? `Generation ${rivals[view.level].generation} got you.` : view.level === rivals.length - 1 ? "You beat the AI." : `You beat generation ${rivals[view.level].generation}.`}
               </p>
               <p className="mt-1 text-sm text-primary-secondary">
                 You {s(view.you)}, {view.rival ? `it took ${s(view.rival)}` : "it's still out there"}.{view.falls ? ` The ground got you ${times(view.falls)}${view.rival && view.you >= view.rival ? " too" : ""}.` : ""}
