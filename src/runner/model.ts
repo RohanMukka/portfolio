@@ -1,5 +1,7 @@
 // Runner's model (public/figures/runner.bin), fetched and unpacked once, the
-// first time anyone asks, and shared by every Runner on the page.
+// first time anyone asks, and shared by every Runner on the page. The file is
+// gzipped as it stands, since the host sends .bin files as they are; to
+// change it, unzip it, edit and zip it again (Node: gzipSync(file, { level: 9 })).
 
 import * as THREE from "three";
 import type { Bone, Vec3 } from "./poses";
@@ -36,7 +38,7 @@ export const loadModel = () =>
   (model ??= fetch(`${import.meta.env.BASE_URL}figures/runner.bin`)
     .then((answer) => {
       if (!answer.ok) throw new Error(`runner.bin: ${answer.status}`);
-      return answer.arrayBuffer();
+      return new Response(answer.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
     })
     .then(unpack)
     .catch((e) => {

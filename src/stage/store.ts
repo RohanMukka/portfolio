@@ -38,6 +38,32 @@ export const stageState = {
   awake: false,
 };
 
+// Somewhere on the hero's name for a figure to stand (src/runner). The page
+// sets where it is; every frame it draws, the stage says where that spot has
+// got to on screen, since the camera leans with the pointer and flies off as
+// the page scrolls, and presses the letter down under it.
+export const foothold = {
+  on: false,
+  /** Where the spot is with the page at the top, in CSS pixels. */
+  restX: 0,
+  restY: 0,
+  /** How far the letter is pressed down there, in CSS pixels (springs past 0). */
+  press: 0,
+  /** Where it is on screen now, in CSS pixels, letter pressed and all. */
+  x: 0,
+  y: 0,
+  /** How far points knocked loose there have flown (0 → 1). */
+  scatter: 0,
+  /** Hears when it has moved on screen, while the hero is in view. */
+  onMove: null as (() => void) | null,
+};
+export const pressFoothold = (pixels: number, scatter: number) => {
+  if (foothold.press === pixels && foothold.scatter === scatter) return;
+  foothold.press = pixels;
+  foothold.scatter = scatter;
+  wake("foothold");
+};
+
 // What the stage measures about itself, for the X-Ray view (src/xray). The
 // stage writes it as it draws; nothing here costs anything while X-Ray is
 // closed beyond a few numbers per frame.

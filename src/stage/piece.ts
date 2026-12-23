@@ -47,6 +47,8 @@ export type Frame = {
       device coordinates; the first `safeCount` are live. Points behind them fade. */
   safe: { x0: number; y0: number; x1: number; y1: number }[];
   safeCount: number;
+  /** Where the name is pressed down (world units, the hero's own frame): the spot, by how much, and how far points knocked loose have flown (0 → 1). */
+  press: { x: number; y: number; by: number; scatter: number };
   /** 0 at a place, rising to 1 halfway between two: how much the camera is travelling. */
   travel: number;
 };

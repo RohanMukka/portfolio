@@ -152,8 +152,9 @@ export const startRunner = (layer: HTMLElement) => {
     line.style.display = "none";
   };
 
-  /** Puts him where the scene says; true while his head is still turning. */
-  const show = (d: Drawn, dt: number) => {
+  /** Puts him where the scene says; true while his head has further to turn.
+      `snap` looks there at once. */
+  const show = (d: Drawn, dt: number, snap: boolean) => {
     const f = figure!;
     f.size(SIDE, d.height);
     f.set(d.pose);
@@ -164,17 +165,15 @@ export const startRunner = (layer: HTMLElement) => {
     };
     let at = place();
     const nod = d.lookAt ? f.towards({ x: d.lookAt.x - at.x, y: d.lookAt.y - at.y }) : { up: 0, side: 0 };
-    const k = dt ? 1 - Math.exp(-9 * dt) : 1;
-    const up = (nod.up - nodUp) * k;
-    const side = (nod.side - nodSide) * k;
-    nodUp += up;
-    nodSide += side;
+    const k = snap ? 1 : 1 - Math.exp(-9 * dt);
+    nodUp += (nod.up - nodUp) * k;
+    nodSide += (nod.side - nodSide) * k;
     f.nod(nodUp, nodSide);
     at = place();
     f.draw();
     const ratio = Math.min(2, devicePixelRatio || 1);
-    const snap = (n: number) => Math.round(n * ratio) / ratio;
-    f.canvas.style.transform = `translate3d(${snap(at.x - SIDE / 2)}px,${snap(at.y - SIDE / 2)}px,0)`;
+    const whole = (n: number) => Math.round(n * ratio) / ratio;
+    f.canvas.style.transform = `translate3d(${whole(at.x - SIDE / 2)}px,${whole(at.y - SIDE / 2)}px,0)`;
     f.canvas.style.display = "";
     onPage = true;
     if (d.line) {
@@ -187,7 +186,7 @@ export const startRunner = (layer: HTMLElement) => {
       line.style.transform = `translate3d(${x}px,${y - 1}px,0) rotate(${Math.atan2(dy, dx)}rad) scaleX(${Math.hypot(dx, dy) / 100})`;
       line.style.display = "";
     } else line.style.display = "none";
-    return Math.abs(up) + Math.abs(side) > 0.0008;
+    return Math.abs(nod.up - nodUp) + Math.abs(nod.side - nodSide) > 0.005;
   };
 
   const outside = (d: Drawn) => d.x < -d.height || d.x > innerWidth + d.height || d.y < -d.height * 0.4 || d.y > innerHeight + d.height * 1.6;
@@ -202,6 +201,7 @@ export const startRunner = (layer: HTMLElement) => {
   /** One frame; true while there's more to come. */
   const step = (dt: number): boolean => {
     const asStill = still();
+    let arrived = false;
     const next = choose();
     if (current && !leaving && next !== current) {
       leaving = true;
@@ -217,7 +217,7 @@ export const startRunner = (layer: HTMLElement) => {
       if (!next) return false;
       current = next;
       clock = 0;
-      nodUp = nodSide = 0;
+      arrived = true;
       next.enter(from);
       if (asStill) for (let i = 0; i < SETTLE_S * 60 && !next.update(1 / 60).settled; i++); // straight to where it ends
     }
@@ -227,7 +227,7 @@ export const startRunner = (layer: HTMLElement) => {
       release();
       return true;
     }
-    const turning = show(d, asStill ? 0 : dt);
+    const turning = show(d, dt, asStill || arrived);
     if (asStill) return false;
     if (!leaving && clock > SETTLE_S && !d.settled) {
       if (import.meta.env.DEV) console.warn(`Runner's ${current.id} scene is still moving after ${SETTLE_S} s`);

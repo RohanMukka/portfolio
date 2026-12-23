@@ -26,7 +26,7 @@ import { createParticles } from "./particles";
 import { createLens } from "./post";
 import { sampleName } from "./name";
 import { LAYER_COUNT, NODE_COUNT, SAFE_ZONES, type Frame, type Piece } from "./piece";
-import { emitStageLabels, onStageWake, stageState, stageStats, settle, TOUR_RUN, type LabelSet, type ScreenPoint } from "./store";
+import { emitStageLabels, foothold, onStageWake, stageState, stageStats, settle, TOUR_RUN, type LabelSet, type ScreenPoint } from "./store";
 import { CHAPTERS, createTimeline, type TimelineReading } from "./timeline";
 import { cameraAt, FLOOR_Y, PLACE_COUNT, placePositions, placeRotations, VIEW_DISTANCE } from "./world";
 
@@ -337,6 +337,7 @@ export const createStage = (
     safe: Array.from({ length: SAFE_ZONES }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })),
     safeCount: 0,
     travel: 0,
+    press: { x: 0, y: 0, by: 0, scatter: 0 },
   };
   const pointerTarget = { x: 0, y: 0, active: false, down: false };
   let width = 1;
@@ -398,6 +399,21 @@ export const createStage = (
         shown[group.set] = false;
       }
     }
+  };
+
+  // Where the foothold on the name has got to on screen (store.ts).
+  const placeFoothold = () => {
+    const toWorld = (2 * frame.halfH) / height;
+    frame.press.x = (foothold.restX - width / 2) * toWorld;
+    frame.press.y = -(foothold.restY - height / 2) * toWorld;
+    frame.press.by = foothold.on ? foothold.press * toWorld : 0;
+    frame.press.scatter = foothold.on ? foothold.scatter : 0;
+    if (!foothold.on) return;
+    const { x, y } = foothold;
+    project.set(frame.press.x, frame.press.y - frame.press.by, 0).project(camera);
+    foothold.x = (project.x * 0.5 + 0.5) * width;
+    foothold.y = (-project.y * 0.5 + 0.5) * height;
+    if (frame.chapter < 1 && Math.abs(foothold.x - x) + Math.abs(foothold.y - y) > 0.05) foothold.onMove?.();
   };
 
   // The camera flies the path between places (world.ts) as the chapters
@@ -554,6 +570,8 @@ export const createStage = (
     placeSafeZones();
 
     placeCamera();
+    camera.updateMatrixWorld();
+    placeFoothold();
     backdropUniforms.uDrift.value.set(pointer.x * 0.08 * pointer.on, pointer.y * 0.06 * pointer.on);
     dustUniforms.uTime.value = frame.time;
 

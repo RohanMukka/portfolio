@@ -103,6 +103,7 @@ const vertexShader = /* glsl */ `
   uniform sampler2D uName;
   uniform float uNameCount;
   uniform vec2 uNameSize;
+  uniform vec4 uNamePress;
 
   attribute vec4 aSeed;
   attribute vec4 aSeed2;
@@ -147,6 +148,13 @@ const vertexShader = /* glsl */ `
     float i = floor(s.y * uNameCount);
     vec2 cell = vec2(mod(i, uNameSize.x), floor(i / uNameSize.x));
     vec2 at = texture2D(uName, (cell + 0.5) / uNameSize).xy;
+    // Pressed from above (a landing), the letter there squashes: its top
+    // sinks and its foot stays put. Some of the points along the top are
+    // knocked loose and drop back in.
+    float under = exp(-pow((at.x - uNamePress.x) * 2.6, 2.0));
+    float top = at.y - uNamePress.y;
+    at.y -= uNamePress.z * under * smoothstep(-1.1, 0.0, top);
+    at += vec2((t.x - 0.5) * 2.2, t.y * 0.55) * uNamePress.w * under * smoothstep(-0.35, 0.0, top) * step(0.55, s.z);
     float shimmer = pow(0.5 + 0.5 * sin(at.x * 1.7 + at.y * 0.8 - uTime * 1.3), 6.0);
     Shape o;
     // On a phone the letters are a third the size on the page, so the points
@@ -522,6 +530,7 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uName: { value: new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType) as DataTexture },
     uNameCount: { value: 0 },
     uNameSize: { value: new Vector2(1, 1) },
+    uNamePress: { value: new Vector4() },
     uColA: { value: new Color() },
     uColB: { value: new Color() },
     uColC: { value: new Color() },
@@ -613,6 +622,7 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       // enough to show through the usual fade, so there it goes entirely.
       uniforms.uSafeOn.value = (1 - f.dive) * (1 + 0.136 * f.focus[2]);
       uniforms.uTravel.value = f.travel;
+      uniforms.uNamePress.value.set(f.press.x, f.press.y, f.press.by, f.press.scatter);
       placeNetwork(f);
       uniforms.uNetRot.value.copy(netRot);
       uniforms.uNetCenter.value.copy(netCenter);

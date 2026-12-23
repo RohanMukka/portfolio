@@ -37,7 +37,9 @@ const ORIGIN = `http://localhost:${PORT}`;
 // Gzipped KB per chunk, a little above today's sizes.
 const BUNDLES = [
   { name: "main script", match: /^index-.*\.js$/, maxKb: 170 },
-  { name: "3D stage script", match: /^scene-.*\.js$/, maxKb: 140 },
+  { name: "3D stage script", match: /^scene-.*\.js$/, maxKb: 19 },
+  { name: "three.js core", match: /^three\.core-.*\.js$/, maxKb: 50 },
+  { name: "three.js renderer", match: /^three\.module-.*\.js$/, maxKb: 82 },
   { name: "stylesheet", match: /^index-.*\.css$/, maxKb: 14 },
   { name: "ReviewGuard results script", match: /^ReviewGuardProof-.*\.js$/, maxKb: 11 },
 ];

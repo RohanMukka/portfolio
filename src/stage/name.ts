@@ -73,3 +73,28 @@ export const sampleName = (maxPoints: number, halfH: number): NamePoints | null 
   }
   return { points, count };
 };
+
+// The top of the first k's upright, in CSS pixels with the page at the top:
+// the one flat, tall spot on the name with clear air above it.
+export const nameFoothold = (): { x: number; y: number } | null => {
+  const heading = document.querySelector<HTMLElement>("[data-hero-name]");
+  const word = heading?.children[1] as HTMLElement | undefined;
+  const at = word?.textContent?.indexOf("k") ?? -1;
+  if (!heading || !word || at < 0 || heading.offsetWidth < 1) return null;
+  const letter = word.children[at] as HTMLElement | undefined;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!letter || !ctx) return null;
+
+  const style = getComputedStyle(heading);
+  const fontSize = parseFloat(style.fontSize);
+  const lineHeight = parseFloat(style.lineHeight) || fontSize * 0.8;
+  ctx.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
+  const k = ctx.measureText("k");
+  const l = ctx.measureText("l"); // as wide as the k's upright
+  const origin = pagePosition(letter);
+  const baseline = (lineHeight - (k.fontBoundingBoxAscent + k.fontBoundingBoxDescent)) / 2 + k.fontBoundingBoxAscent;
+  return {
+    x: origin.x - k.actualBoundingBoxLeft + (l.actualBoundingBoxLeft + l.actualBoundingBoxRight) / 2,
+    y: origin.y + baseline - k.actualBoundingBoxAscent,
+  };
+};

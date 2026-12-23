@@ -4,7 +4,7 @@ The 3D figure who turns up around the page. There is one of him, in one place
 at a time: a section asks for him, he leaves the last place, then arrives.
 
 - `poses.ts` – the poses and `mix(a, b, t)`; no three.js. `figure.ts` re-exports both.
-- `model.ts` – loads `public/figures/runner.bin` once, for everyone.
+- `model.ts` – loads `public/figures/runner.bin` (gzipped) once, for everyone.
 - `figure.ts` – `makeRunner()`: one posable Runner on his own canvas.
 - `director.ts` – picks the scene from the scroll and draws him: `registerScene`, `wakeRunner`, `borrowRunner`, `runnerHeight(id)`.
 - `RunnerLayer.tsx` – the fixed layer (over the page, under the top menu), and when he loads.
