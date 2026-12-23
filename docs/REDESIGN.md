@@ -697,8 +697,9 @@ after every step.
     he got past.
   - The opponent (`src/lib/swingAi.ts`) sees 11 numbers a player could read
     off the screen, has 16 hidden units (209 weights) and the same one button.
-    `node scripts/swing/train.mjs` trains it with an evolution strategy: 160
-    generations, 92,160 tries, fixed seed, about a minute. The page has
+    `npm run train` trains it with an evolution strategy: 160 generations,
+    92,160 tries, fixed seed, about a minute. It leaves the site alone until
+    `npm run train -- --use`, and the game reads its generations from the file. The page has
     five real points of that run: generation 0 (stays at the start), 1, 4
     (19.8 s, 5 falls), 50 (9.2 s, 1 fall) and 57, the quickest (6.8 s, no
     falls). Generation 57 got across from 200 of 200 starts it had never seen.

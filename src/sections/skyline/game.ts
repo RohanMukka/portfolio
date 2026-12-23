@@ -19,8 +19,8 @@ export const curve = trained.curve.split(",").map((g) => {
   const [progress, time, falls] = g.split(" ").map(Number);
   return { progress, time, falls };
 });
-/** Those that get across: the ones to race. */
-export const rivals = snapshots.filter((s) => s.across);
+/** Those that get across, the slowest first: the ones to race. */
+export const rivals = snapshots.filter((s) => s.across).sort((a, b) => b.time - a.time);
 
 export type Actor = {
   run: Run;
@@ -51,7 +51,7 @@ export type Outcome = { generation: number; time: number; falls: number; letter:
 const HOP_S = 0.9;
 /** Watching ends this long after the quickest is across, or at the latest. */
 const LINGER_S = 2.6;
-const WATCH_S = 12;
+const WATCH_S = Math.max(12, snapshots[snapshots.length - 1].time + 1);
 /** At the start line each stands this far to its own side of the R's hook.
     Only the drawing: both play from the same point. */
 const ASIDE = { you: 15, ai: -27 };

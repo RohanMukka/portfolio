@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Training runs of the footer's network (npm run train)
+scripts/swing/runs/
+src/data/swing-ai.seed-*.json
+*.json.part

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "train": "node scripts/swing/train.mjs",
     "perf": "node scripts/perf/budgets.mjs",
     "og": "node scripts/og/render.mjs",
     "data:reviewguard": "node scripts/proof/reviewguard.mjs",
