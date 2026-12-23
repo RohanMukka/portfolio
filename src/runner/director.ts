@@ -189,7 +189,7 @@ export const startRunner = (layer: HTMLElement) => {
     return Math.abs(nod.up - nodUp) + Math.abs(nod.side - nodSide) > 0.005;
   };
 
-  const outside = (d: Drawn) => d.x < -d.height || d.x > innerWidth + d.height || d.y < -d.height * 0.4 || d.y > innerHeight + d.height * 1.6;
+  const outside = (d: Drawn) => d.x < -d.height || d.x > innerWidth + d.height || d.y < -d.height * (d.anchor === "grip" ? 1.4 : 0.4) || d.y > innerHeight + d.height * 1.6;
 
   const release = () => {
     from = current?.id ?? from;
