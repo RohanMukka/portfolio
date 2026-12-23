@@ -11,6 +11,7 @@ import FinalCTA from "./sections/FinalCTA";
 import Cursor from "./components/Cursor";
 import Stage from "./stage/Stage";
 import StageLabels from "./stage/Labels";
+import RunnerLayer from "./runner/RunnerLayer";
 import { startSmoothScroll } from "./lib/smoothScroll";
 import { startVitals } from "./lib/vitals";
 import { startTelemetry } from "./lib/telemetry";
@@ -55,6 +56,7 @@ const App = () => {
         <a href="#projects" className="skip-link">Skip to the work</a>
         <Stage />
         <StageLabels />
+        <RunnerLayer />
         <Cursor />
         {xray && (
           <Suspense fallback={null}>

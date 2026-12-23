@@ -1,0 +1,237 @@
+// One posable Runner on a small transparent canvas of his own: say how he
+// holds himself, which way he's turned and how tall he is, and draw. It
+// knows nothing of the page (director.ts) or of the footer's city.
+
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import type { Theme } from "../lib/theme";
+import { loadModel } from "./model";
+import type { Pose } from "./poses";
+
+export { mix, POSES, swingAt, type Bone, type Pose, type Vec3 } from "./poses";
+
+/** His height standing, and how far his hips are above his soles, in the model's units. */
+export const TALL = 1.95;
+/** The line he swings on. */
+export const LINE: Record<Theme, string> = { dark: "#9cc2ff", light: "#1d3fbf" };
+
+const TROUSERS = "#4a55c8";
+const LAMPS: Record<Theme, { room: number; key: number; cool: number; warm: number }> = {
+  dark: { room: 0.5, key: 1.9, cool: 4.6, warm: 2.2 },
+  light: { room: 0.42, key: 1.6, cool: 2.6, warm: 1.4 },
+};
+const phys = (p: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial(p);
+const inks = (): Record<string, THREE.MeshPhysicalMaterial> => ({
+  cloth: phys({ color: "#f26a16", roughness: 0.82, sheen: 1, sheenColor: new THREE.Color("#ffb070") }),
+  clothD: phys({ color: "#cf4d0a", roughness: 0.85 }),
+  pants: phys({ color: TROUSERS, roughness: 0.78, sheen: 0.8, sheenColor: new THREE.Color("#9aa6ff") }),
+  white: phys({ color: "#eceaf4", roughness: 0.36, clearcoat: 0.55 }),
+  accent: phys({ color: "#ff7417", roughness: 0.38, clearcoat: 0.6 }),
+  dark: phys({ color: "#1b1c33", roughness: 0.55 }),
+  gloss: phys({ color: "#07070f", roughness: 0.22, clearcoat: 1 }),
+  glow: phys({ color: "#000000", emissive: "#7fb2ff", emissiveIntensity: 3.2 }),
+});
+
+type Point = { x: number; y: number };
+export type RunnerFigure = {
+  canvas: HTMLCanvasElement;
+  /** The canvas's side and his height, in CSS pixels. */
+  readonly side: number;
+  size: (side: number, height: number) => void;
+  /** Moves him to a pose, or a part of the way there (k below 1, once a
+      frame); returns how far the furthest bone turned (radians). */
+  set: (pose: Pose, k?: number) => number;
+  /** Turns all of him about his hips (radians): yaw towards +x, pitch the
+      way of a forward flip, roll clockwise in the plane of the screen. */
+  turn: (yaw: number, pitch?: number, roll?: number) => void;
+  /** Turns his head on his neck (radians): up, and towards his left. */
+  nod: (up: number, side: number) => void;
+  /** The nod that looks at a point, given from the middle of the canvas. */
+  towards: (at: Point) => { up: number; side: number };
+  /** From the middle of the canvas (his hips), in CSS pixels, y down: his
+      right hand's grip, his lowest sole, and what he sits on. */
+  grip: () => Point;
+  sole: () => number;
+  seat: () => number;
+  theme: (theme: Theme) => void;
+  draw: () => void;
+  dispose: () => void;
+};
+
+export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFigure> => {
+  const model = await loadModel();
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setPixelRatio(ratio);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 0.95;
+
+  const scene = new THREE.Scene();
+  const make = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const light = make.fromScene(room, 0.04);
+  scene.environment = light.texture;
+  const lamp = (colour: string, x: number, y: number, z: number) => {
+    const l = new THREE.DirectionalLight(colour);
+    l.position.set(x, y, z);
+    scene.add(l);
+    return l;
+  };
+  const key = lamp("#fff1e0", 2.5, 4, 4);
+  const cool = lamp("#7f98ff", -3.5, 2.5, -3);
+  const warm = lamp("#ff8a3c", 3.5, 1.5, -3);
+  const setTheme = (name: Theme) => {
+    const power = LAMPS[name];
+    scene.environmentIntensity = power.room;
+    key.intensity = power.key;
+    cool.intensity = power.cool;
+    warm.intensity = power.warm;
+  };
+  setTheme(theme);
+
+  const FAR = 14;
+  const camera = new THREE.PerspectiveCamera(20, 1, 1, 40);
+  camera.position.set(0, 0.5, FAR);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+
+  const rolling = new THREE.Group();
+  const facing = new THREE.Group();
+  facing.rotation.order = "YXZ";
+  rolling.add(facing);
+  scene.add(rolling);
+
+  // The skeleton is his own; the shapes are shared (model.ts).
+  const body = new THREE.Group();
+  facing.add(body);
+  const names = model.bones.map(([name]) => name);
+  const parents = model.bones.map(([, parent]) => (parent ? names.indexOf(parent) : -1));
+  const spans = model.bones.map(([, , a, b]) => new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
+  const rest = spans.map((s) => s.clone().normalize());
+  const bones = model.bones.map(([name, , from], i) => {
+    const bone = new THREE.Bone();
+    bone.name = name;
+    const p = parents[i] >= 0 ? model.bones[parents[i]][2] : [0, 0, 0];
+    bone.position.set(from[0] - p[0], from[1] - p[1], from[2] - p[2]);
+    return bone;
+  });
+  bones.forEach((bone, i) => (parents[i] >= 0 ? bones[parents[i]] : body).add(bone));
+  body.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(bones);
+  const materials = inks();
+  for (const { ink, shape } of model.parts) {
+    const mesh = new THREE.SkinnedMesh(shape, materials[ink]);
+    mesh.frustumCulled = false;
+    body.add(mesh);
+    mesh.bind(skeleton, new THREE.Matrix4());
+  }
+  body.position.set(0, -model.bones[0][2][1], 0); // hips at the origin
+
+  const at = (name: string) => names.indexOf(name as (typeof names)[number]);
+  const HEAD = at("head");
+  const HAND = at("handR");
+  const HIPS = at("hips");
+  const FEET = [at("footL"), at("footR")];
+  const world = bones.map(() => new THREE.Quaternion());
+  const wanted = bones.map(() => new THREE.Quaternion());
+  const now = bones.map(() => new THREE.Quaternion()); // without the nod
+  const v = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const nodded = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  let side = 0;
+  let stale = true;
+
+  const settled = () => {
+    if (!stale) return;
+    stale = false;
+    bones.forEach((bone, i) => bone.quaternion.copy(now[i]));
+    bones[HEAD].quaternion.multiply(nodded);
+    rolling.updateMatrixWorld(true);
+  };
+  /** Where a point in the scene is drawn, from the canvas's middle. */
+  const flat = (p: THREE.Vector3): Point => {
+    p.project(camera);
+    return { x: (p.x * side) / 2, y: (-p.y * side) / 2 };
+  };
+  const on = (bone: number, x: number, y: number, z: number) => flat(bones[bone].localToWorld(v.set(x, y, z)));
+
+  const figure: RunnerFigure = {
+    canvas: renderer.domElement,
+    get side() {
+      return side;
+    },
+    size: (next, height) => {
+      if (next !== side) renderer.setSize(next, next, false);
+      side = next;
+      camera.fov = (2 * Math.atan(((side / height) * TALL) / 2 / FAR) * 180) / Math.PI;
+      camera.updateProjectionMatrix();
+    },
+    set: (pose, k = 1) => {
+      let moved = 0;
+      bones.forEach((_, i) => {
+        const d = pose[names[i]];
+        const parent = parents[i] >= 0 ? world[parents[i]] : null;
+        if (d) world[i].setFromUnitVectors(rest[i], v.set(...d).normalize());
+        else if (parent) world[i].copy(parent);
+        else world[i].identity();
+        wanted[i].copy(world[i]);
+        if (parent) wanted[i].premultiply(q.copy(parent).invert());
+        moved = Math.max(moved, now[i].angleTo(wanted[i]) * k);
+        now[i].slerp(wanted[i], k);
+      });
+      stale = true;
+      return moved;
+    },
+    turn: (yaw, pitch = 0, roll = 0) => {
+      facing.rotation.set(pitch, yaw, 0);
+      rolling.rotation.z = -roll;
+      stale = true;
+    },
+    nod: (up, sideways) => {
+      nodded.setFromEuler(euler.set(-up, sideways, 0));
+      stale = true;
+    },
+    towards: (point) => {
+      settled();
+      const head = on(HEAD, 0, 0.2, 0);
+      // As if the point were a little in front of the page.
+      const far = side * 0.55;
+      v.set(point.x - head.x, head.y - point.y, far).normalize();
+      bones[HEAD].getWorldQuaternion(q);
+      q.multiply(nodded.clone().invert()).invert();
+      v.applyQuaternion(q);
+      const clamp = (a: number, most: number) => Math.min(most, Math.max(-most, a));
+      return { up: clamp(Math.atan2(v.y, Math.hypot(v.x, v.z)), 0.65), side: clamp(Math.atan2(v.x, v.z), 1.1) };
+    },
+    grip: () => {
+      settled();
+      const s = spans[HAND];
+      return on(HAND, s.x * 0.8, s.y * 0.8, s.z * 0.8);
+    },
+    sole: () => {
+      settled();
+      // Heel and toe, down from each ankle.
+      return Math.max(...FEET.flatMap((f) => [on(f, 0, -0.12, -0.06).y, on(f, 0.01, -0.12, 0.2).y]));
+    },
+    seat: () => {
+      settled();
+      return on(HIPS, 0, -0.13, -0.05).y;
+    },
+    theme: setTheme,
+    draw: () => {
+      settled();
+      renderer.render(scene, camera);
+    },
+    dispose: () => {
+      skeleton.dispose();
+      Object.values(materials).forEach((m) => m.dispose());
+      model.parts.forEach(({ shape }) => shape.dispose()); // frees this canvas's copies only; others redo theirs
+      light.dispose();
+      make.dispose();
+      room.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+  return figure;
+};

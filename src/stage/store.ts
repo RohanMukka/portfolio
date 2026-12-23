@@ -140,9 +140,17 @@ export const setDive = (node: number) => {
   wake("dive");
 };
 
+const coveredListeners = new Set<() => void>();
+export const onCovered = (fn: () => void) => {
+  coveredListeners.add(fn);
+  return () => {
+    coveredListeners.delete(fn);
+  };
+};
 export const setCovered = (covered: boolean) => {
   if (stageState.covered === covered) return;
   stageState.covered = covered;
+  coveredListeners.forEach((fn) => fn());
   if (!covered) wake("uncovered");
 };
 
