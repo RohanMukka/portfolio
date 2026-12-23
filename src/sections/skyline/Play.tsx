@@ -230,7 +230,7 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
           {rivals.length > 1 && (
             <div role="group" aria-label="Which AI to race" className="mt-3 flex flex-wrap items-center justify-center gap-2">
               {rivals.map((r, i) => (
-                <button key={r.generation} type="button" aria-pressed={i === level} onClick={() => setLevel(i)} className="min-h-11 px-3.5 rounded-full border border-primary-text/20 text-sm tabular-nums text-primary-text aria-pressed:border-accent aria-pressed:text-accent transition-colors">
+                <button key={r.generation} type="button" aria-pressed={i === level} onClick={() => setLevel(i)} className="min-h-11 px-3.5 rounded-full border border-primary-text/20 text-sm tabular-nums text-primary-text aria-pressed:border-accent transition-colors">
                   <span className="sr-only">Generation {r.generation}, </span>
                   <span aria-hidden="true">Gen {r.generation} · </span>
                   {s(r.time)}
