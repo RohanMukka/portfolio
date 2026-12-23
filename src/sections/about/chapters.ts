@@ -32,10 +32,10 @@ export const CHAPTERS: Chapter[] = [
     body: "Class projects became systems: OU's internship management system with a team, BEneFIT's ETH-staked fitness goals, and the RAG, streaming and MLOps work above.",
   },
   {
-    when: "2025 — now",
+    when: "2026 — now",
     where: "University of Oklahoma",
     heading: "Software Engineer.",
-    body: "Since June 2026. Before that I was a student programmer there, from December 2025 to May 2026.",
+    body: "Since July 2026. Before that I was a student programmer there, from January to May 2026.",
   },
   {
     when: "Alongside",
