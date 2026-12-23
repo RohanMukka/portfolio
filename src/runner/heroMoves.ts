@@ -178,6 +178,11 @@ export const landing = (t: number, encore = false): HeroFrame => {
 /** Leaving at `t` seconds, picked up from whatever Runner was doing. */
 export const leaving = (t: number, from: HeroFrame): HeroFrame => {
   const start: HeroFrame = { ...from, dent: 0, scatter: 0 };
+  if (from.above > 0.02) {
+    // Still on the way down as the letter goes: falls on past it, waving.
+    const past = t - from.above * 0.4;
+    return { ...start, pose: mixPose(from.pose, WAVE, smooth(0.1, 0.35, t)), above: Math.max(0, -past / 0.4), below: past > 0 ? past * 1.2 + past * past * 2 : 0 };
+  }
   const running = smooth(0.28, 0.42, t) * (1 - smooth(0.9, 1.08, t));
   let pose = mixPose(COOL, WAVE, smooth(0.9, 1.12, t));
   if (running > 0) pose = mixPose(pose, sprint(t * 26), running);

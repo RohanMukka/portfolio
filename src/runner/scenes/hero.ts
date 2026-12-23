@@ -11,12 +11,18 @@ import { HERO_REST, ENCORE, LANDING, LEAVING, landing, leaving, type HeroFrame }
 const YAW = -0.32; // three-quarters on, toward the name
 // The name has formed this long after the intro opens (scene.ts, INTRO_MS).
 const FORMED_MS = 2300;
+// and a stage that loads later than that takes this long to fade in.
+const FADE_MS = 1000;
 // Runner notices the letters going at LEAVE_AT, and has gone by GONE_AT
 // however fast the page is scrolled (chapters, 0 → 1 from hero to Work).
 const LEAVE_AT = 0.06;
+// and comes only while the page is still, or nearly, at its top.
+const COME_AT = 0.02;
 const GONE_AT = 0.5;
 
 let entered = false;
+/** When the stage was first there to be seen, or 0. */
+let drawnAt = 0;
 let height = 0;
 let timer = 0;
 let time = 0;
@@ -38,11 +44,14 @@ const measure = () => {
 };
 
 // The name is there in points, all of it. Nothing on the page moves as the
-// last of them arrive, so until then this asks again shortly.
+// last of them arrive, and the stage may load after Runner, so until then
+// this asks again shortly (not for ever: the stage may never come).
 const formed = () => {
-  if (stageState.openedAt && performance.now() - stageState.openedAt > FORMED_MS && "stageName" in document.documentElement.dataset) return true;
+  const open = stageState.openedAt ? performance.now() - stageState.openedAt : 0;
+  if (stageState.chapter >= 0) drawnAt ||= performance.now();
+  if (drawnAt && performance.now() - drawnAt > FADE_MS && open > FORMED_MS && "stageName" in document.documentElement.dataset) return true;
   clearTimeout(timer);
-  timer = window.setTimeout(wakeRunner, 200);
+  if (open < 20_000) timer = window.setTimeout(wakeRunner, 200);
   return false;
 };
 
@@ -66,7 +75,8 @@ const scene: Scene = {
   wants() {
     follow();
     const { chapter, dive } = stageState;
-    if (chapter < 0 || chapter > LEAVE_AT || dive >= 0) return 0;
+    const here = entered && !leftFrom;
+    if (chapter > (here ? LEAVE_AT : COME_AT) || dive >= 0) return 0;
     return formed() ? 1 : 0;
   },
 
