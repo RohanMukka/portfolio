@@ -675,6 +675,40 @@ after every step.
   - Three case-study numbers that only the READMEs claimed (NexusRAG's 50 ms,
     StreamSense's 40%, EduLens's 3.2 s) gave way to ones the code shows.
 
+- **Runner (2026-12-23, picked by the owner over two others; not live yet)**:
+  one 3D figure in an orange hoodie, a visor and a backpack, who turns up
+  around the page, one of him in one place at a time. `src/runner/README.md`
+  has the rules and how a section adds a scene. He loads after the hero's
+  intro when the browser is idle, stops drawing once he's settled, and
+  follows the navbar's pause button. Below 1024 px and without a graphics
+  card he's only in the footer.
+- **The city in the footer (same review)**: ROHAN MUKKA in dots of light,
+  each letter a tower (`src/sections/skyline/city.ts`), where the page ends.
+  Runner swings across by himself and stands on the last A; click a letter
+  and he goes there, and Back to top sends him up his line. Without WebGL
+  there's a still picture of him (`public/figures/runner.webp`).
+- **"Can you beat my AI?" (same review)**: the city is also a game. Hold to
+  swing, let go to fly, from the R to the last A (mouse, touch, Space or
+  Enter; Escape closes it). Nothing starts by itself.
+  - The rules are `src/lib/swing.ts`, pure and in fixed steps, so the page and
+    the training run the same code. A fall puts him back on the last letter
+    he got past.
+  - The opponent (`src/lib/swingAi.ts`) sees 11 numbers a player could read
+    off the screen, has 16 hidden units (209 weights) and the same one button.
+    `node scripts/swing/train.mjs` trains it with an evolution strategy: 160
+    generations, 92,160 tries, fixed seed, about 80 seconds. The page has
+    five real points of that run: generation 0 (stays at the start), 1, 4
+    (19.8 s, 5 falls), 50 (9.2 s, 1 fall) and 57, the quickest (6.8 s, no
+    falls). Generation 57 got across from 200 of 200 starts it had never seen.
+  - `node scripts/swing/check.mjs` checks all that. Its scripted average
+    player takes 9.7 s and beats generation 4 every time, 50 in 29% of runs
+    and 57 in none, so a visitor starts against 4 and moves up by winning.
+  - Things tried and dropped: letting a fall restart from the letter he was
+    reaching for (the network learned to fall on purpose), a high price on
+    falls from the start (it learned never to jump), and a shorter line
+    (he seemed to hang on the letter, not swing).
+- **Runner in the hero (2026-12-23, waiting for the owner's review)**: Runner drops onto the first k of Mukka once the points have formed the name. The joke: a gymnast's landing with the arms thrown up, then a wobble, a look to each side, and hands on hips as if nothing happened. On scroll the letters leave first: Runner looks down, runs on air, waves and drops, still waving. Coming back up gives a short landing, without the wobble. Moves and timings are in `src/runner/heroMoves.ts`; when and where is `src/runner/scenes/hero.ts`. The stage helps through `foothold` (`src/stage/store.ts`): it says where the top of the k is on screen each frame, squashes the letter under the landing and knocks a few points loose (`uNamePress` in `particles.ts`). At rest only the head moves, to follow the cursor.
+
 ## Upgrade plan: one step at a time
 
 The owner wants these done **one at a time**, shown in the local preview

@@ -18,6 +18,10 @@ three projects up front, four more behind them, a case study for each, and one
 - **The 3D scene** (`src/stage/`). About 24,000 points whose positions are
   worked out on the GPU from a few random numbers each. It draws only while
   something changes and then stops completely.
+- **A race against a small AI**, at the end of the page (`src/lib/swing.ts`,
+  `scripts/swing/`). Swing across the name with one button. The opponent is a
+  209-weight network trained on the same physics; "Watch it learn" plays real
+  points of its training.
 - **X-Ray** (`src/xray/`). The page measuring itself: draw calls, passes,
   memory and loading times. Open it from the footer.
 - **The budgets** (`scripts/perf/budgets.mjs`). Every push is built and checked
@@ -42,6 +46,8 @@ npx tsc --noEmit                  # type check
 npm run perf                      # the budgets, on the build in dist/
 npm run og                        # redraw the link previews, public/og.png and og/
 npm run data:reviewguard          # rebuild the case study's numbers
+node scripts/swing/train.mjs      # train the footer's opponent again
+node scripts/swing/check.mjs      # check it, and the game's rules
 ```
 
 `npm run perf` uses the Chrome in `CHROME_PATH`, or the usual install place.
@@ -55,6 +61,7 @@ src/sections/       Hero, Projects, About, Skills, Credentials, FinalCTA, and th
                     leading projects and case studies in work/
 src/data/           projects, case studies, diagrams and the saved results
 src/stage/          the 3D scene
+src/runner/         Runner, the figure who turns up around the page
 src/components/     navbar, footer, cursor, section headings
 src/lib/            theme, motion, scrolling, telemetry
 api/                view count and page statistics (Vercel functions, Upstash Redis)
