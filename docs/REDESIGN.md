@@ -712,7 +712,10 @@ after every step.
   - "You" and "AI" are written over the two all race long, the AI is one flat
     blue behind Runner in full colour, and the two stand apart at the start
     (the owner couldn't tell which one was the player). Only the drawing is
-    apart: both play from the same point.
+    apart: both play from the same point. The AI's name is never written on
+    the player; it goes under the AI's feet when they meet.
+  - The canvas reaches above the city, up to the window's top edge at the end
+    of the page, so nobody who leaps high is cut off. It lets clicks through.
   - "Watch it learn" runs all five networks at once from the same start and
     ends 2.6 s after 57 is across. (One after another took over a minute.)
     Its chart is `curve` in `src/data/swing-ai.json`, every generation's own
@@ -721,7 +724,7 @@ after every step.
     reaching for (the network learned to fall on purpose), a high price on
     falls from the start (it learned never to jump), and a shorter line
     (he seemed to hang on the letter, not swing).
-- **Runner in the hero (2026-12-23, waiting for the owner's review)**: Runner drops onto the first k of Mukka once the points have formed the name. The joke: a gymnast's landing with the arms thrown up, then a wobble, a look to each side, and hands on hips as if nothing happened. On scroll the letters leave first: Runner looks down, runs on air, waves and drops, still waving. Coming back up gives a short landing, without the wobble. Moves and timings are in `src/runner/heroMoves.ts`; when and where is `src/runner/scenes/hero.ts`. The stage helps through `foothold` (`src/stage/store.ts`): it says where the top of the k is on screen each frame, squashes the letter under the landing and knocks a few points loose (`uNamePress` in `particles.ts`). At rest only the head moves, to follow the cursor.
+- **Runner in the hero (2026-12-23, waiting for the owner's review)**: Runner drops onto the first k of Mukka once the points have formed the name. The joke: a gymnast's landing with the arms thrown up, then a wobble, a look to each side, and hands on hips as if nothing happened. On scroll the letters leave first: Runner looks down, runs on air, waves and drops, still waving. Coming back up gives a short landing, without the wobble. Moves and timings are in `src/runner/heroMoves.ts`; when and where is `src/runner/scenes/hero.ts`. The stage helps through `foothold` (`src/stage/store.ts`): it says where the top of the k is on screen each frame, squashes the letter under the landing and knocks a few points loose (`uNamePress` in `particles.ts`). At rest only the head moves, to follow the cursor. A stage that loads after Runner is waited for, and a scroll that starts during the drop has Runner fall on past the letter.
 - **Runner in About and Skills** (`src/runner/journey.ts`, one journey shared by `scenes/about.ts` and `scenes/skills.ts`; poses in `src/runner/body.ts`). In About he comes up on a line tied to the header's own hairline and hangs in the empty strip beside the steps, with one short bit per step: waves; slips when the internship "trained 15% faster"; sprints on air "across the world", then sleeps off the jet lag; types from a chair that isn't there; nods along to his headphones for the EEG step. As Skills' title comes up he lifts his feet, somersaults through the gap under the last step and lands on Skills' hairline. From there he drops from ring to ring as the sentence builds them, and sits on the last. No words were added to the page.
   - The scroll picks where he should be; he gets there on his own time and is still within 4.5 seconds.
   - `ringPoint()` copies the Skills stack's radius, spacing and tilt from `stack()` in `src/stage/particles.ts` and its view from `src/stage/world.ts`. Change them together.

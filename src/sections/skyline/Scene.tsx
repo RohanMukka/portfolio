@@ -44,19 +44,27 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
   useEffect(() => {
     const el = canvas.current;
     const ctx = el?.getContext("2d");
-    if (!el || !ctx) return;
+    // The city fills this box. The canvas reaches further up, so nobody who
+    // leaps above the letters is cut off, and lets clicks through.
+    const box = el?.parentElement;
+    if (!el || !ctx || !box) return;
     let stop = () => {};
 
     const start = () => {
       stop();
-      const width = el.clientWidth;
-      const height = el.clientHeight;
+      const width = box.clientWidth;
+      const height = box.clientHeight;
       if (!width || !height) return;
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      el.width = Math.round(width * ratio);
-      el.height = Math.round(height * ratio);
       const city = buildCity(width, height, ratio, theme);
       const tall = Math.min(108, Math.max(56, height * 0.19));
+      // Up to the window's top edge with the page scrolled to its end.
+      const above = box.getBoundingClientRect().top + window.scrollY - (document.documentElement.scrollHeight - window.innerHeight);
+      const sky = Math.ceil(Math.max(tall * 1.8, Math.min(600, above)));
+      el.width = Math.round(width * ratio);
+      el.height = Math.round((height + sky) * ratio);
+      el.style.top = `${-sky}px`;
+      el.style.height = `${height + sky}px`;
       const state = reached.current;
       const glow: number[] = city.towers.map((_, i) => (state.lit.has(i) ? 1 : 0));
       // What he sets off: dots shed at speed, windows lit as he passes, and
@@ -65,7 +73,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       const shed: { x: number; y: number; vx: number; vy: number; age: number; life: number; warm: boolean }[] = [];
       const wave = { x: 0, tower: -1, age: 9 };
       const WAVE_S = 1.1;
-      const runner = makeSwinger(city, tall, (i, landed) => {
+      const runner = makeSwinger(city, tall, sky, (i, landed) => {
         state.lit.add(i);
         if (!landed) return;
         const { perch, top } = city.towers[i];
@@ -138,21 +146,35 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       const grain = tall / 40;
 
       /** Names over the runners and the finish. Two that meet go one above the
-          other; more than that wait until their runners part. */
+          other; more than that wait until their runners part. None is ever
+          written on the player: the AI's goes under its feet instead. */
+      const low = new Set<unknown>();
       const label = (game: Game, m: Map) => {
         const size = Math.round(Math.min(14, Math.max(12, tall * 0.14)));
         ctx.font = `600 ${size}px "Inter Tight", sans-serif`;
         ctx.textAlign = "center";
         ctx.lineJoin = "round";
         const ink = theme === "dark" ? "#ffffff" : "#001f5c";
-        const list = game.names.map(({ of, text }) => {
-          const at = of === game.you ? figure?.at : ghosts[game.ghosts.indexOf(of)]?.at;
-          return at && { text, x: at.x, y: at.y - m.tall * 0.72, ink: of === game.you ? ink : theme === "dark" ? "#a9c4ff" : "#2b52d6" };
+        const you = figure?.at;
+        const list: ({ text: string; x: number; y: number; ink: string } | null | undefined)[] = game.names.map(({ of, text }) => {
+          if (of === game.you) return you && { text, x: you.x, y: you.y - m.tall * 0.72, ink };
+          const at = ghosts[game.ghosts.indexOf(of)]?.at;
+          if (!at) return null;
+          const over = at.y - m.tall * 0.72;
+          const under = at.y + m.tall * 0.62 + size;
+          const wide = m.tall * 0.42 + ctx.measureText(text).width / 2;
+          const on = (y: number, more = 0) => you && Math.abs(at.x - you.x) < wide + more && y > you.y - m.tall * 0.6 - more * 0.3 && y < you.y + m.tall * 0.62 + size + more;
+          // Back over its head only once there's room to spare.
+          if (on(over)) low.add(of);
+          else if (!on(over, size * 1.5)) low.delete(of);
+          const y = low.has(of) ? under : over;
+          return on(y) || y > city.base + size * 1.6 ? null : { text, x: at.x, y, ink: theme === "dark" ? "#a9c4ff" : "#2b52d6" };
         });
         const end = city.towers[city.towers.length - 1];
-        if (game.racing) list.push({ text: "Finish", x: end.perch, y: end.top - size * 0.9, ink });
+        const there = [you, ...ghosts.map((f) => f?.at)].some((at) => at && Math.abs(at.x - end.perch) < m.tall * 0.75 && at.y > end.top - m.tall * 1.1 && at.y < end.top + m.tall * 0.9);
+        if (game.racing && !there) list.push({ text: "Finish", x: end.perch, y: end.top - size * 0.9, ink });
         // Racing, two that meet step aside instead, the one ahead to the right.
-        if (game.racing && list.length === 3 && list[0] && list[1]) {
+        if (game.racing && game.names.length === 2 && list[0] && list[1]) {
           const [ai, you] = list as { text: string; x: number; y: number }[];
           const need = (ctx.measureText(ai.text).width + ctx.measureText(you.text).width) / 2 + 12;
           const gap = you.x - ai.x;
@@ -168,7 +190,9 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
           if (!l) continue;
           const w = ctx.measureText(l.text).width + 8;
           const x = Math.min(width - w / 2, Math.max(w / 2, l.x));
-          let y = Math.max(74, l.y); // clear of the words at the top
+          // Clear of the words and the button in the top corners.
+          const corner = 1 - clamp01(Math.min(x - 340, width - 170 - x) / 160);
+          let y = Math.max(74 * corner - (sky - size) * (1 - corner), l.y);
           const meets = () => placed.find((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < size * 1.2);
           const under = meets();
           if (under) y = under.y - size * 1.25;
@@ -183,8 +207,8 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       };
 
       const draw = () => {
-        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-        ctx.clearRect(0, 0, width, height);
+        ctx.setTransform(ratio, 0, 0, ratio, 0, sky * ratio);
+        ctx.clearRect(0, -sky, width, height + sky);
         ctx.globalAlpha = clamp01(state.risen * 1.5);
         ctx.drawImage(city.behind, 0, 0, width, height);
         ctx.globalAlpha = 1;
@@ -258,7 +282,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       let free = false;
       let giveBack = () => {};
       const arrived = () => {
-        const { top } = el.getBoundingClientRect();
+        const { top } = box.getBoundingClientRect();
         return clamp01((window.innerHeight * 0.96 - top) / (height * 0.8));
       };
       const tick = (now: number) => {
@@ -367,15 +391,15 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       const followMotion = () => (asStill() && !stage.current.game ? still() : kick());
 
       const towerAt = (e: MouseEvent) => {
-        const box = el.getBoundingClientRect();
-        const x = e.clientX - box.left;
-        const y = e.clientY - box.top;
+        const at = box.getBoundingClientRect();
+        const x = e.clientX - at.left;
+        const y = e.clientY - at.top;
         return { x, y, tower: city.towers.findIndex((t) => x >= t.left - 6 && x <= t.right + 6 && y >= t.top - tall && y <= city.base) };
       };
       const onMove = (e: PointerEvent) => {
         if (asStill()) return;
         const { x, y, tower } = towerAt(e);
-        el.style.cursor = tower >= 0 ? "pointer" : "";
+        box.style.cursor = tower >= 0 ? "pointer" : "";
         runner.lookAt(x, y);
         kick();
       };
@@ -387,7 +411,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       };
       const onTop = (e: MouseEvent) => {
         if (!(e.target as Element | null)?.closest?.("[data-to-top]") || asStill() || stage.current.game) return;
-        const { bottom } = el.getBoundingClientRect();
+        const { bottom } = box.getBoundingClientRect();
         if (bottom < tall * 2 || !runner.zip()) return;
         // The page waits a moment, or it would leave before he does.
         e.preventDefault();
@@ -411,9 +435,9 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         if (!seen && runner.away()) state.crossed = false;
         kick();
       });
-      watch.observe(el);
-      el.addEventListener("pointermove", onMove);
-      el.addEventListener("click", onClick);
+      watch.observe(box);
+      box.addEventListener("pointermove", onMove);
+      box.addEventListener("click", onClick);
       document.addEventListener("click", onTop, true);
       window.addEventListener("scroll", kick, { passive: true });
       const offMotion = onMotionPaused(followMotion);
@@ -461,8 +485,8 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         ghosts.length = 0;
         figure = null;
         watch.disconnect();
-        el.removeEventListener("pointermove", onMove);
-        el.removeEventListener("click", onClick);
+        box.removeEventListener("pointermove", onMove);
+        box.removeEventListener("click", onClick);
         document.removeEventListener("click", onTop, true);
         window.removeEventListener("scroll", kick);
         offMotion();
@@ -473,14 +497,14 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
     // The letters are cut from the page's own font.
     let size = "";
     const resize = new ResizeObserver(() => {
-      const next = `${el.clientWidth}x${el.clientHeight}`;
+      const next = `${box.clientWidth}x${box.clientHeight}`;
       if (next === size) return;
       size = next;
       start();
     });
     let gone = false;
     document.fonts.load('800 200px "Inter Tight"').finally(() => {
-      if (!gone) resize.observe(el);
+      if (!gone) resize.observe(box);
     });
     return () => {
       gone = true;
@@ -489,7 +513,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
     };
   }, [theme, stage, onReady]);
 
-  return <canvas ref={canvas} className="block w-full h-full touch-manipulation" />;
+  return <canvas ref={canvas} className="absolute left-0 w-full pointer-events-none" />;
 };
 
 export default Scene;

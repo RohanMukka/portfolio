@@ -23,7 +23,7 @@ const Skyline = () => {
   }, []);
   return (
     <div ref={box} data-skyline className="relative z-10 mt-10 h-[min(38vh,300px)] md:h-[clamp(380px,62vh,600px)]">
-      <div aria-hidden="true" data-cursor-hint={playing ? undefined : "Pick a letter"} className="absolute inset-0">
+      <div aria-hidden="true" data-cursor-hint={playing ? undefined : "Pick a letter"} className="absolute inset-0 touch-manipulation">
         {near && (
           <Suspense fallback={null}>
             <Scene stage={stage} onReady={onReady} />

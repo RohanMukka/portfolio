@@ -139,7 +139,7 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
   /** From one point to another in an arc. */
   const arc = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => {
     const s = t * t * (3 - 2 * t);
-    return { x: a.x + (b.x - a.x) * s, y: Math.min(-HIPS, a.y + (b.y - a.y) * s - Math.sin(Math.PI * t) * (40 + Math.abs(b.x - a.x) * 0.09)) };
+    return { x: a.x + (b.x - a.x) * s, y: Math.min(-HIPS, a.y + (b.y - a.y) * s - Math.sin(Math.PI * t) * (40 + Math.abs(b.x - a.x) * 0.035)) };
   };
 
   type Seen = { x: number; y: number; mode: Moment["mode"]; since?: number; flight?: number; tucked?: boolean; landing?: boolean; dir?: number; flip?: number; look?: number };
@@ -189,9 +189,9 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     /** Who is who, for as long as they move. */
     get names(): { of: Actor; text: string }[] {
       if (phase === "leave" || phase === "ended") return [];
-      if (watching) return rest > 0.2 ? [] : [...ghosts, you].map((of, i) => ({ of, text: `Gen ${snapshots[i].generation}` })).filter(({ of }) => of === you || !of.time);
+      if (watching) return rest > 0.2 ? [] : [...ghosts, you].map((of, i) => ({ of, text: `Gen ${snapshots[i].generation}` })).filter(({ of }) => (of === you ? phase !== "hop" : !of.time));
       const ai = ghosts[0].time ? [] : [{ of: ghosts[0], text: "AI" }];
-      return phase === "over" ? ai : [...ai, { of: you, text: "You" }];
+      return phase === "over" || phase === "hop" ? ai : [...ai, { of: you, text: "You" }];
     },
     /** Whether to mark where it ends. */
     get racing() {

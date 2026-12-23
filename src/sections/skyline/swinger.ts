@@ -14,7 +14,7 @@ const LAND = 0.4;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const ease = (t: number) => t * t * (3 - 2 * t);
 
-export const makeSwinger = (city: City, tall: number, onTouch: (tower: number, landed: boolean) => void) => {
+export const makeSwinger = (city: City, tall: number, sky: number, onTouch: (tower: number, landed: boolean) => void) => {
   const { towers, width, base } = city;
   const last = towers.length - 1;
   const g = tall * 21;
@@ -193,7 +193,7 @@ export const makeSwinger = (city: City, tall: number, onTouch: (tower: number, l
     } else if (mode === "zip") {
       if (clock > 0.09) v.y -= tall * 110 * dt;
       at.y += v.y * dt;
-      if (at.y < -tall * 1.8) {
+      if (at.y < -sky - tall * 1.8) {
         mode = "away";
         line.out = line.want = 0;
       }
@@ -239,7 +239,7 @@ export const makeSwinger = (city: City, tall: number, onTouch: (tower: number, l
       spun = 0;
       v.x = v.y = 0;
       line.x = at.x;
-      line.y = -tall;
+      line.y = -sky - tall;
       line.out = 0.3;
       line.want = 1;
       return true;
