@@ -3,7 +3,8 @@
 // The same presses always give the same run, each network in
 // src/data/swing-ai.json does what the file says, the quickest one gets across
 // from starts it never trained on, and scripted players (a sharp one, an
-// average one and a beginner, each with their own slips) all get across.
+// average one and a beginner, each with their own slips) all get across, and
+// someone who has learned it by heart can beat the quickest network.
 
 import { readFileSync } from "node:fs";
 import { createServer } from "vite";
@@ -90,4 +91,35 @@ for (const [name, habits] of [
   const beats = snapshots.filter((s) => s.across).map((s) => `gen ${s.generation} ${Math.round((done.filter((t) => t < s.time).length / 200) * 100)}%`);
   check(`a scripted ${name} player gets across`, done.length >= 190, `${done.length / 2}%, median ${done[done.length >> 1]?.toFixed(1)} s, beats ${beats.join(", ")}`);
 }
+
+// The top of the ladder can be beaten by hand: someone who has learned every
+// letter by heart (the angle to let go at and the wait after it, found by
+// search), sees everything 0.2 s late and is off by 50 ms either way.
+const LET_GO = [-9.31, -2.81, -36.29, -38.58, -12.68, -7.91, -37.86, -29.5, 31.53];
+const WAIT = [0.37, 0.08, 0.08, 0.21, 0.44, 0.08, 0.08, 0.08, 0.4];
+const LATE = 0.2 / STEP;
+const SLIP = 0.05 / STEP;
+const learned = () => {
+  const seen = [];
+  let hold = true;
+  let timer = 0;
+  let slip = gauss() * SLIP;
+  return (run) => {
+    const on = run.hook;
+    seen.push(on < 0 ? null : { on, at: (Math.atan2(run.x - letters[on].hook, run.y - letters[on].top) * 180) / Math.PI });
+    const was = seen[Math.max(0, Math.round(seen.length - 1 - LATE - Math.max(1 - LATE, slip)))];
+    if (run.state === "fell") {
+      hold = false;
+      timer = Math.round(LATE);
+    } else if (hold && on >= 0 && was?.on === on && was.at > LET_GO[on]) {
+      hold = false;
+      timer = Math.max(1, Math.round(WAIT[on] / STEP + gauss() * SLIP));
+      slip = gauss() * SLIP;
+    } else if (!hold && --timer <= 0) hold = true;
+    return hold;
+  };
+};
+const best = Array.from({ length: 500 }, () => play(learned(), 30).time);
+const wins = best.filter((t) => t < last.time).length / 5;
+check(`someone who has it by heart can beat generation ${last.generation}`, wins > 50, `${Math.round(wins)}% of 500 races, median ${best.sort((a, b) => a - b)[250].toFixed(1)} s`);
 process.exit(failed ? 1 : 0);

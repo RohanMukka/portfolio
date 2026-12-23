@@ -90,8 +90,8 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       let figure: CityRunner | null = null;
       /** His still picture, where the browser has no WebGL at all. */
       let photo: HTMLImageElement | null = null;
-      let ghost: CityRunner | null = null;
-      let calling = false;
+      /** The AI's, one figure for each ghost in the game. */
+      const ghosts: (CityRunner | null)[] = [];
       let stopped = false;
       const copy = document.createElement("canvas");
       const inkFigure = (f: CityRunner, line: { x: number; y: number; out: number } | null, faint = 0) => {
@@ -104,8 +104,8 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
           // The AI: the same Runner as a see-through blue shape.
           const tint = copy.getContext("2d")!;
           tint.globalCompositeOperation = "source-atop";
-          tint.globalAlpha = 0.72;
-          tint.fillStyle = theme === "dark" ? "#6f9bff" : "#2b52d6";
+          tint.globalAlpha = 0.86;
+          tint.fillStyle = theme === "dark" ? "#5c8dff" : "#2b52d6";
           tint.fillRect(0, 0, copy.width, copy.height);
           ctx.globalAlpha = faint;
           ctx.drawImage(copy, left, top, f.side, f.side);
@@ -136,6 +136,51 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       };
 
       const grain = tall / 40;
+
+      /** Names over the runners and the finish. Two that meet go one above the
+          other; more than that wait until their runners part. */
+      const label = (game: Game, m: Map) => {
+        const size = Math.round(Math.min(14, Math.max(12, tall * 0.14)));
+        ctx.font = `600 ${size}px "Inter Tight", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.lineJoin = "round";
+        const ink = theme === "dark" ? "#ffffff" : "#001f5c";
+        const list = game.names.map(({ of, text }) => {
+          const at = of === game.you ? figure?.at : ghosts[game.ghosts.indexOf(of)]?.at;
+          return at && { text, x: at.x, y: at.y - m.tall * 0.72, ink: of === game.you ? ink : theme === "dark" ? "#a9c4ff" : "#2b52d6" };
+        });
+        const end = city.towers[city.towers.length - 1];
+        if (game.racing) list.push({ text: "Finish", x: end.perch, y: end.top - size * 0.9, ink });
+        // Racing, two that meet step aside instead, the one ahead to the right.
+        if (game.racing && list.length === 3 && list[0] && list[1]) {
+          const [ai, you] = list as { text: string; x: number; y: number }[];
+          const need = (ctx.measureText(ai.text).width + ctx.measureText(you.text).width) / 2 + 12;
+          const gap = you.x - ai.x;
+          if (Math.abs(gap) < need && Math.abs(you.y - ai.y) < size * 1.3) {
+            const more = ((gap < -14 ? -need : need) - gap) / 2;
+            const x = Math.max(ai.x - more, 20);
+            you.x += more + (x - (ai.x - more));
+            ai.x = x;
+          }
+        }
+        const placed: { x: number; y: number; w: number }[] = [];
+        for (const l of list.reverse()) {
+          if (!l) continue;
+          const w = ctx.measureText(l.text).width + 8;
+          const x = Math.min(width - w / 2, Math.max(w / 2, l.x));
+          let y = Math.max(74, l.y); // clear of the words at the top
+          const meets = () => placed.find((p) => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < size * 1.2);
+          const under = meets();
+          if (under) y = under.y - size * 1.25;
+          if (under && meets()) continue;
+          placed.push({ x, y, w });
+          ctx.strokeStyle = theme === "dark" ? "rgba(6,8,24,0.85)" : "rgba(244,241,234,0.9)";
+          ctx.lineWidth = 4;
+          ctx.strokeText(l.text, x, y);
+          ctx.fillStyle = l.ink;
+          ctx.fillText(l.text, x, y);
+        }
+      };
 
       const draw = () => {
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -179,8 +224,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         const { game } = stage.current;
         const m = game && mapped();
         if (game && m) {
-          const { rival } = game;
-          if (rival && ghost) inkFigure(ghost, game.line(rival, m), rival.time ? Math.max(0.001, 0.6 * (1 - rival.after / 0.9)) : 0.6);
+          game.ghosts.forEach((g, i) => {
+            const f = ghosts[i];
+            const faint = game.faint(i);
+            if (f && faint > 0.01) inkFigure(f, game.line(g, m), faint);
+          });
           if (figure) inkFigure(figure, game.line(game.you, m));
           if (game.next >= 0) {
             // What a press would catch.
@@ -191,6 +239,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
             ctx.arc(perch, top, tall * 0.09, 0, Math.PI * 2);
             ctx.stroke();
           }
+          label(game, m);
           return;
         }
         if (figure && !runner.away()) inkFigure(figure, runner.line);
@@ -243,23 +292,28 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
             stage.current.game = null;
             runner.rest();
           } else if (game.moving) busy = true;
-          if (game.rival && !ghost && !calling) {
-            calling = true;
-            makeCityRunner(m.tall, ratio, theme).then(
-              (f) => {
-                calling = false;
-                if (stopped || !stage.current.game?.rival) return f.dispose();
-                ghost = f;
-                kick();
-              },
-              (e) => console.error(e),
-            );
-          }
-          if (ghost && game.rival) busy = ghost.update(game.moment(game.rival, m), dt) || busy;
+          game.ghosts.forEach((g, i) => {
+            const f = ghosts[i];
+            if (f) busy = (game.faint(i) > 0.01 && f.update(game.moment(g, m), dt)) || busy;
+            else if (f === undefined) {
+              ghosts[i] = null; // on its way
+              makeCityRunner(m.tall, ratio, theme).then(
+                (made) => {
+                  if (stopped || !stage.current.game) {
+                    delete ghosts[i];
+                    return made.dispose();
+                  }
+                  ghosts[i] = made;
+                  kick();
+                },
+                (e) => console.error(e),
+              );
+            }
+          });
         }
-        if (!stage.current.game && ghost) {
-          ghost.dispose();
-          ghost = null;
+        if (!stage.current.game && ghosts.some(Boolean)) {
+          ghosts.forEach((f) => f?.dispose());
+          ghosts.length = 0;
         }
         if (speed > 6) {
           // The faster he goes, the more he sheds.
@@ -403,8 +457,9 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         stopped = true;
         giveBack();
         figure?.dispose();
-        ghost?.dispose();
-        figure = ghost = null;
+        ghosts.forEach((f) => f?.dispose());
+        ghosts.length = 0;
+        figure = null;
         watch.disconnect();
         el.removeEventListener("pointermove", onMove);
         el.removeEventListener("click", onClick);

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { scrollToY } from "../../lib/smoothScroll";
-import type { GameEvent } from "./game";
+import type { GameEvent, Outcome } from "./game";
 import type { Stage } from "./Scene";
 
 // The buttons and words of the footer's game. The game itself is game.ts;
@@ -12,8 +12,8 @@ type View =
   | { at: "closed" }
   | { at: "race"; hint: boolean }
   | { at: "result"; level: number; you: number; rival: number; falls: number; best: boolean }
-  | { at: "watch"; line: string; from: number; of: number }
-  | { at: "watched" };
+  | { at: "watch" }
+  | { at: "watched"; runs: Outcome[] };
 
 const BEST = "swing-best";
 const readBest = () => {
@@ -30,7 +30,48 @@ const PILL = "inline-flex items-center justify-center min-h-11 px-5 rounded-full
 const MAIN = `${PILL} bg-primary-text text-background hover:opacity-90`;
 const PLAIN = `${PILL} border border-primary-text/25 bg-background text-primary-text hover:border-accent hover:text-accent`;
 
-const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObject<HTMLDivElement | null> }) => {
+const did = (r: Outcome) => (r.time ? `across in ${s(r.time)}` : `still at the ${r.letter}`);
+
+/** What the watching showed, and the training it came from. */
+const Learned = ({ rules, runs }: { rules: Rules; runs: Outcome[] }) => {
+  const { curve, generations, attempts, size } = rules;
+  const last = runs[runs.length - 1];
+  // Seconds to cross, quicker is lower; at the top, those that never got there.
+  const W = 520;
+  const H = 84;
+  const top = 24;
+  const x = (g: number) => 6 + (g / generations) * (W - 12);
+  const y = (time: number) => 6 + ((top - (time || top)) / (top - 5)) * (H - 24);
+  return (
+    <>
+      <p className="text-xl md:text-2xl font-semibold tracking-tight text-primary-text">Generation {last.generation}: {did(last)}.</p>
+      <p className="mt-1 text-sm text-primary-secondary">
+        {runs.slice(0, -1).reverse().map((r) => `Gen ${r.generation} ${did(r)}`).join(" · ")}
+      </p>
+      <p className="mt-3 text-sm text-primary-text">
+        A small network, {size} numbers. Nobody showed it how to play: it tried small random changes and kept what got further, {attempts.toLocaleString("en-US")} tries over {generations} generations.
+      </p>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Seconds to cross by generation. The first ${curve.findIndex((c) => c.time)} generations don't get across. ${runs.filter((r) => rules.curve[r.generation].time).map((r) => `Generation ${r.generation} takes ${s(curve[r.generation].time)}`).join(", ")}.`} className="mt-3 hidden sm:block w-full overflow-visible">
+        <path d={curve.map((c, g) => `${g ? "L" : "M"}${x(g).toFixed(1)} ${y(c.time).toFixed(1)}`).join("")} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" className="text-primary-secondary" />
+        {runs.map((r) => (
+          <circle key={r.generation} cx={x(r.generation)} cy={y(curve[r.generation].time)} r="4" className="fill-accent" />
+        ))}
+        {rules.rivals.map((r, i) => (
+          <text key={r.generation} x={x(r.generation) + (i === 1 ? -7 : 7)} y={y(r.time) + 13} textAnchor={i === 1 ? "end" : "start"} className="fill-primary-text text-xs tabular-nums">
+            {r.generation}
+          </text>
+        ))}
+      </svg>
+      <p aria-hidden="true" className="mt-1 hidden sm:flex justify-between gap-3 whitespace-nowrap text-xs text-primary-secondary">
+        <span>Gen 0</span>
+        <span>Seconds to cross: lower is quicker, the top never got there</span>
+        <span>Gen {generations}</span>
+      </p>
+    </>
+  );
+};
+
+const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: React.RefObject<HTMLDivElement | null>; onOpen: (open: boolean) => void }) => {
   const [view, setView] = useState<View>({ at: "closed" });
   const [said, setSaid] = useState("");
   const [failed, setFailed] = useState(false);
@@ -40,6 +81,7 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
   const pad = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
   const later = useRef(0);
   const busy = view.at === "race" || view.at === "watch";
 
@@ -60,13 +102,14 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
       setFailed(true);
       return;
     }
-    const { game, makeGame, snapshots, generations, rivals, makeMap } = { game: stage.current, ...r };
+    const { game, makeGame, rivals, makeMap } = { game: stage.current, ...r };
     const hear = (e: GameEvent) => {
       if (e.type === "swing") setView((v) => (v.at === "race" ? { ...v, hint: false } : v));
       else if (e.type === "over") {
         const before = readBest();
-        const best = !before || e.you < before;
-        if (best) {
+        // The first time across is no record yet.
+        const best = before > 0 && e.you < before;
+        if (best || !before) {
           try {
             localStorage.setItem(BEST, String(e.you));
           } catch {
@@ -76,23 +119,16 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
         // A moment to see him land, and to let go of the key.
         later.current = window.setTimeout(() => {
           // Its time, if it has got across since.
-          const rival = stage.current.game?.rival?.time || e.rival;
+          const rival = stage.current.game?.ghosts[0]?.time || e.rival;
           const won = !e.rival || e.you < e.rival;
           setView({ at: "result", level: at, you: e.you, rival, falls: e.falls, best });
-          setSaid(won ? `You won in ${s(e.you)}.` : `The AI won in ${s(e.rival)}. You took ${s(e.you)}.`);
+          setSaid(won ? `You beat generation ${rivals[at].generation} in ${s(e.you)}.` : `Generation ${rivals[at].generation} won in ${s(e.rival)}. You took ${s(e.you)}.`);
           // Beaten: the next one up is picked, and the button says so.
           if (won) setLevel(Math.min(at + 1, rivals.length - 1));
         }, 1100);
-      } else if (e.type === "try") {
-        const line = `Generation ${snapshots[e.index].generation}`;
-        setView({ at: "watch", line, from: e.index + 1, of: snapshots.length });
-      } else if (e.type === "tried") {
-        const line = `Generation ${snapshots[e.index].generation}: ${!e.moved ? "it never jumped." : e.across ? `across in ${s(e.time)}${e.falls ? `, fell ${times(e.falls)}` : ", no falls"}.` : e.falls ? `fell ${times(e.falls)}, got as far as the ${e.letter}.` : `got as far as the ${e.letter} and stayed there.`}`;
-        setView({ at: "watch", line, from: e.index + 1, of: snapshots.length });
-        setSaid(line);
       } else if (e.type === "watched") {
-        setView({ at: "watched" });
-        setSaid(`Same rules, ${generations} generations apart.`);
+        setView({ at: "watched", runs: e.runs });
+        setSaid(e.runs.map((r) => `Generation ${r.generation}: ${did(r)}.`).join(" "));
       }
     };
     game.makeMap = makeMap;
@@ -101,7 +137,8 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
     game.onFrame = (g) => {
       if (clock.current) clock.current.textContent = s(g.seconds);
     };
-    if (kind === "race") setView({ at: "race", hint: true });
+    setView(kind === "race" ? { at: "race", hint: true } : { at: "watch" });
+    setSaid("");
     // The whole city in view, clear of the top menu.
     const el = box.current;
     if (el) {
@@ -124,14 +161,22 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
   // of a result.
   useEffect(() => {
     if (view.at === "race") pad.current?.focus({ preventScroll: true });
+    else if (view.at === "watch") closer.current?.focus({ preventScroll: true });
     else if (view.at === "result" || view.at === "watched") first.current?.focus({ preventScroll: true });
   }, [view.at]);
 
   const open = view.at !== "closed";
+  useEffect(() => onOpen(open), [open, onOpen]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
+      // Clicked beside the game: Space still swings, and doesn't scroll.
+      else if (e.key === " " && pad.current && document.activeElement === document.body) {
+        e.preventDefault();
+        pad.current.focus({ preventScroll: true });
+        if (!e.repeat) press(true);
+      }
     };
     const letGo = () => press(false);
     window.addEventListener("keydown", onKey);
@@ -155,16 +200,19 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
       <p className="sr-only" role="status">{said}</p>
 
       {!open && (
-        <button ref={opener} type="button" onClick={() => begin("race")} className={`${PLAIN} pointer-events-auto absolute left-6 md:left-14 top-3`}>
-          Can you beat my AI?
-        </button>
+        <div className="absolute left-6 md:left-14 top-4 flex items-center gap-4">
+          <button ref={opener} type="button" aria-label="Try it: race the AI I trained" onClick={() => begin("race")} className={`${MAIN} pointer-events-auto`}>
+            Try it
+          </button>
+          <p aria-hidden="true" className="text-sm text-primary-secondary">Race the AI I trained</p>
+        </div>
       )}
 
       {view.at === "race" && (
         <button
           ref={pad}
           type="button"
-          aria-label="Hold to swing, let go to fly"
+          aria-label={`Race against the AI, generation ${generation}. Hold to swing, let go to fly.`}
           className="pointer-events-auto absolute inset-0 w-full cursor-pointer touch-none select-none [-webkit-touch-callout:none] focus-visible:outline-offset-[-3px]"
           onPointerDown={(e) => {
             if (e.button) return;
@@ -193,19 +241,22 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
           <p className="text-base font-medium text-primary-text">
             {view.at === "race" ? (
               view.hint ? (
-                "Hold to swing, let go to fly"
+                <>
+                  Hold <span className="pointer-coarse:hidden">the mouse or Space </span>to swing, let go to fly. <span className="text-primary-secondary">First to the last A wins.</span>
+                </>
               ) : (
                 <>
-                  <span ref={clock} className="tabular-nums" /> <span className="text-primary-secondary">against generation {generation}</span>
+                  You <span ref={clock} className="tabular-nums" />
+                  <span className="text-primary-secondary">, AI generation {generation}</span>
                 </>
               )
             ) : (
               <>
-                {view.line} <span className="text-primary-secondary tabular-nums">{view.from} of {view.of}</span>
+                <span ref={clock} className="tabular-nums" /> <span className="text-primary-secondary">Five points of its training, same start</span>
               </>
             )}
           </p>
-          <button type="button" onClick={close} className={`${PLAIN} pointer-events-auto gap-1.5`}>
+          <button ref={closer} type="button" onClick={close} className={`${PLAIN} pointer-events-auto gap-1.5`}>
             <X size={15} aria-hidden="true" /> Close
           </button>
         </div>
@@ -215,17 +266,16 @@ const Play = ({ stage, box }: { stage: React.RefObject<Stage>; box: React.RefObj
         <div role="group" aria-label="Result" className="pointer-events-auto absolute left-1/2 top-1 -translate-x-1/2 w-[min(92vw,600px)] rounded-2xl border border-primary-text/15 bg-background p-5 md:p-6 text-center">
           {view.at === "result" ? (
             <>
-              <p className="text-xl md:text-2xl font-semibold tracking-tight text-primary-text">{!view.rival || view.you < view.rival ? "You beat my AI." : "My AI got you."}</p>
+              <p className="text-xl md:text-2xl font-semibold tracking-tight text-primary-text">
+                {view.rival && view.you >= view.rival ? `Generation ${rivals[view.level].generation} got you.` : view.level === rivals.length - 1 ? "You beat my AI." : `You beat generation ${rivals[view.level].generation}.`}
+              </p>
               <p className="mt-1 text-sm text-primary-secondary">
-                You {s(view.you)}
-                {view.falls ? `, fell ${times(view.falls)}` : ""}. Generation {rivals[view.level].generation} {view.rival ? s(view.rival) : "is still out there"}.{view.best ? " Your best yet." : ` Your best: ${s(readBest())}.`}
+                You {s(view.you)}, {view.rival ? `it took ${s(view.rival)}` : "it's still out there"}.{view.falls ? ` The ground got you ${times(view.falls)}${view.rival && view.you >= view.rival ? " too" : ""}.` : ""}
+                {view.best ? " Your best yet." : ""}
               </p>
             </>
           ) : (
-            <>
-              <p className="text-xl md:text-2xl font-semibold tracking-tight text-primary-text">Same rules, {rules.current?.generations} generations apart.</p>
-              <p className="mt-1 text-sm text-primary-secondary">Nobody showed it how. It tried {rules.current?.attempts.toLocaleString("en-US")} times and kept what worked.</p>
-            </>
+            rules.current && <Learned rules={rules.current} runs={view.runs} />
           )}
           {rivals.length > 1 && (
             <div role="group" aria-label="Which AI to race" className="mt-3 flex flex-wrap items-center justify-center gap-2">

@@ -687,8 +687,8 @@ after every step.
   Runner swings across by himself and stands on the last A; click a letter
   and he goes there, and Back to top sends him up his line. Without WebGL
   there's a still picture of him (`public/figures/runner.webp`).
-- **"Can you beat my AI?" (same review)**: the city is also a game. Hold to
-  swing, let go to fly, from the R to the last A (mouse, touch, Space or
+- **"Try it" (same review; the owner chose the button's words)**: the city is
+  also a game. Hold to swing, let go to fly, from the R to the last A (mouse, touch, Space or
   Enter; Escape closes it). Nothing starts by itself.
   - The rules are `src/lib/swing.ts`, pure and in fixed steps, so the page and
     the training run the same code. A fall puts him back on the last letter
@@ -696,13 +696,24 @@ after every step.
   - The opponent (`src/lib/swingAi.ts`) sees 11 numbers a player could read
     off the screen, has 16 hidden units (209 weights) and the same one button.
     `node scripts/swing/train.mjs` trains it with an evolution strategy: 160
-    generations, 92,160 tries, fixed seed, about 80 seconds. The page has
+    generations, 92,160 tries, fixed seed, about a minute. The page has
     five real points of that run: generation 0 (stays at the start), 1, 4
     (19.8 s, 5 falls), 50 (9.2 s, 1 fall) and 57, the quickest (6.8 s, no
     falls). Generation 57 got across from 200 of 200 starts it had never seen.
   - `node scripts/swing/check.mjs` checks all that. Its scripted average
     player takes 9.7 s and beats generation 4 every time, 50 in 29% of runs
     and 57 in none, so a visitor starts against 4 and moves up by winning.
+    57 can be beaten by hand: a scripted player who knows every letter by
+    heart, sees 0.2 s late and slips by 50 ms wins about 98% of races. "You
+    beat my AI." is kept for beating 57.
+  - "You" and "AI" are written over the two all race long, the AI is one flat
+    blue behind Runner in full colour, and the two stand apart at the start
+    (the owner couldn't tell which one was the player). Only the drawing is
+    apart: both play from the same point.
+  - "Watch it learn" runs all five networks at once from the same start and
+    ends 2.6 s after 57 is across. (One after another took over a minute.)
+    Its chart is `curve` in `src/data/swing-ai.json`, every generation's own
+    run, written by the training script.
   - Things tried and dropped: letting a fall restart from the letter he was
     reaching for (the network learned to fall on purpose), a high price on
     falls from the start (it learned never to jump), and a shorter line

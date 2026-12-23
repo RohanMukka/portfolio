@@ -5,7 +5,8 @@
 // network in opposite pairs, ranks how far and how fast each one got, and
 // steps the weights towards what did better. The seed is fixed, so a run
 // gives the same result again. Writes src/data/swing-ai.json: the weights at
-// a few real points of the run, and what was measured there.
+// a few real points of the run, what was measured there, and how every
+// generation did (`curve`: share of the way, seconds or 0, falls).
 
 import { writeFileSync } from "node:fs";
 import { createServer } from "vite";
@@ -110,7 +111,8 @@ if (process.argv.includes("--log")) console.log(log.map((l) => `${l.generation}:
 
 // Snapshots, picked by rule from the run above: before any training, the
 // first to get anywhere, the first across, one about as quick as a scripted
-// average player (scripts/swing/check.mjs), the first across without a fall, and the quickest.
+// average player (scripts/swing/check.mjs), the first across without a fall,
+// and the quickest.
 const PLAYER_S = 9.2;
 const across = log.filter((l) => l.across);
 const picks = new Set([0]);
@@ -119,7 +121,7 @@ for (const l of [log.find((l) => l.progress > 0.2), across[0], near, across.find
 const snapshots = [...picks].sort((a, b) => a - b).map((g) => ({ ...log[g], unseen: measure(g), weights: kept[g] }));
 if (!process.argv.includes("--try")) writeFileSync(
   "src/data/swing-ai.json",
-  JSON.stringify({ seed: SEED, generations: GENERATIONS, attempts, weights: WEIGHTS, snapshots }, (k, x) => (k === "weights" && Array.isArray(x) ? x.join(" ") : x), 1) + "\n",
+  JSON.stringify({ seed: SEED, generations: GENERATIONS, attempts, weights: WEIGHTS, curve: log.map((l) => [l.progress, l.across ? l.time : 0, l.falls].join(" ")).join(","), snapshots }, (k, x) => (k === "weights" && Array.isArray(x) ? x.join(" ") : x), 1) + "\n",
 );
 console.log("snapshots", snapshots.map((s) => `gen ${s.generation}: ${s.across ? s.time + " s, " + s.falls + " falls" : Math.round(s.progress * 100) + "% of the way"} (unseen ${JSON.stringify(s.unseen)})`).join("\n          "));
 console.log(attempts, "attempts");

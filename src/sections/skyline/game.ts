@@ -12,8 +12,13 @@ import type { Moment } from "./runner";
 export type Snapshot = { generation: number; across: boolean; time: number; falls: number; weights: number[] };
 /** The network at real points of its training, first to last. */
 export const snapshots: Snapshot[] = trained.snapshots.map((s) => ({ ...s, weights: s.weights.split(" ").map(Number) }));
-/** How long the quickest had practised. */
-export const { generation: generations, attempts } = trained.snapshots[trained.snapshots.length - 1];
+/** The whole training run: how long it was, how big the network is, and how
+    each generation did, first to last (`time` 0: it didn't get across). */
+export const { generations, attempts, weights: size } = trained;
+export const curve = trained.curve.split(",").map((g) => {
+  const [progress, time, falls] = g.split(" ").map(Number);
+  return { progress, time, falls };
+});
 /** Those that get across: the ones to race. */
 export const rivals = snapshots.filter((s) => s.across);
 
@@ -39,14 +44,17 @@ export type GameEvent =
   | { type: "ready" }
   | { type: "swing" }
   | { type: "over"; you: number; rival: number; falls: number }
-  | { type: "try"; index: number }
-  | { type: "tried"; index: number; across: boolean; time: number; falls: number; letter: string; moved: boolean }
-  | { type: "watched" };
+  | { type: "watched"; runs: Outcome[] };
+/** How one of the networks did while they were watched. */
+export type Outcome = { generation: number; time: number; falls: number; letter: string };
 
 const HOP_S = 0.9;
-const REST_S = 1.6;
-/** Watching: how long one that won't get across is given. */
-const PATIENCE = { still: 2.4, falls: 3, seconds: 9 };
+/** Watching ends this long after the quickest is across, or at the latest. */
+const LINGER_S = 2.6;
+const WATCH_S = 12;
+/** At the start line each stands this far to its own side of the R's hook.
+    Only the drawing: both play from the same point. */
+const ASIDE = { you: 15, ai: -27 };
 
 export const makeGame = (kind: { race: number } | { watch: true }, from: { x: number; y: number }, tell: (e: GameEvent) => void) => {
   let phase: "hop" | "ready" | "run" | "over" | "leave" | "ended" = "hop";
@@ -54,17 +62,16 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
   let spare = 0;
   let steps = 0;
   let rest = 0;
-  let index = 0;
   let swung = false;
   const watching = "watch" in kind;
-  let you = actor(watching ? snapshots[0].weights : null);
-  let rival = watching ? null : actor(rivals[kind.race].weights);
+  // Watching, the quickest network is Runner and the younger ones are ghosts.
+  const you = actor(watching ? snapshots[snapshots.length - 1].weights : null);
+  let ghosts = watching ? snapshots.slice(0, -1).map((s) => actor(s.weights)) : [actor(rivals[kind.race].weights)];
   const home = { x: letters[0].hook, y: letters[0].top - HIPS };
   const end = { x: letters[LAST].hook, y: letters[LAST].top - HIPS };
-  if (watching) tell({ type: "try", index: 0 });
 
   const play = (a: Actor) => {
-    if (a.weights && steps % EVERY === 0) a.hold = decide(a.weights, a.run);
+    if (a.weights && (steps - 1) % EVERY === 0) a.hold = decide(a.weights, a.run);
     const { hook, state } = a.run;
     step(a.run, a.hold);
     if (hook >= 0 && a.run.hook < 0) {
@@ -84,8 +91,7 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
   };
 
   const tick = (dt: number) => {
-    for (const a of [you, rival]) {
-      if (!a) continue;
+    for (const a of [you, ...ghosts]) {
       a.aloft += dt;
       a.after += dt;
       if (a.run.hook >= 0) a.out = Math.min(1, a.out + dt * 10);
@@ -104,11 +110,15 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     // The clock starts with the visitor's first press, for both.
     if (phase === "ready" && you.hold) phase = "run";
     if (phase !== "run" && phase !== "over") return;
+    if (watching && phase === "over") {
+      rest += dt;
+      return;
+    }
     spare = Math.min(0.1, spare + dt);
     for (; spare >= STEP; spare -= STEP) {
       steps++;
       play(you);
-      if (rival) play(rival);
+      ghosts.forEach(play);
     }
     if (!swung && you.run.hook >= 0) {
       swung = true;
@@ -116,31 +126,13 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     }
     if (phase === "run" && !watching && you.time) {
       phase = "over";
-      you.won = !rival!.time || you.time < rival!.time;
-      tell({ type: "over", you: you.time, rival: rival!.time, falls: you.run.falls });
+      const [rival] = ghosts;
+      you.won = !rival.time || you.time < rival.time;
+      tell({ type: "over", you: you.time, rival: rival.time, falls: you.run.falls });
     }
-    if (watching && phase === "run") {
-      const { run } = you;
-      const stuck = run.state === "ready" && run.steps === 0 && steps * STEP > PATIENCE.still;
-      if (you.time || stuck || (!snapshots[index].across && ((run.state === "fell" && run.falls >= PATIENCE.falls && you.after > 0.7) || steps * STEP > PATIENCE.seconds))) {
-        phase = "over";
-        rest = 0;
-        you.won = you.time > 0;
-        tell({ type: "tried", index, across: you.time > 0, time: you.time, falls: run.falls, letter: letters[run.on].name, moved: run.steps > 0 });
-      }
-    } else if (watching && phase === "over") {
-      rest += dt;
-      if (rest < REST_S) return;
-      index++;
-      if (index >= snapshots.length) {
-        if (index === snapshots.length) tell({ type: "watched" });
-        return;
-      }
-      const at = you.time ? end : { x: you.run.x, y: you.run.y };
-      you = actor(snapshots[index].weights);
-      hop = { t: 0, from: at };
-      phase = "hop";
-      tell({ type: "try", index });
+    if (phase === "run" && watching && (you.time ? you.after > LINGER_S : steps * STEP > WATCH_S)) {
+      phase = "over";
+      tell({ type: "watched", runs: [...ghosts, you].map((a, i) => ({ generation: snapshots[i].generation, time: a.time, falls: a.run.falls, letter: letters[a.run.on].name })) });
     }
   };
 
@@ -183,13 +175,27 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
       const { x, y } = seen(you);
       hop = { t: 0, from: { x, y } };
       phase = "leave";
-      rival = null;
+      ghosts = [];
     },
     get you() {
       return you;
     },
-    get rival() {
-      return rival;
+    /** The AI's runners: one to race, or the younger networks to watch. */
+    get ghosts() {
+      return ghosts;
+    },
+    /** How plainly to draw one: fainter the younger, gone once it's across. */
+    faint: (i: number) => (watching ? (0.7 * (i + 2)) / (ghosts.length + 1) : 0.85) * (ghosts[i].time ? Math.max(0, 1 - ghosts[i].after / 0.9) : 1) * (watching ? Math.max(0, 1 - rest / 0.5) : 1),
+    /** Who is who, for as long as they move. */
+    get names(): { of: Actor; text: string }[] {
+      if (phase === "leave" || phase === "ended") return [];
+      if (watching) return rest > 0.2 ? [] : [...ghosts, you].map((of, i) => ({ of, text: `Gen ${snapshots[i].generation}` })).filter(({ of }) => of === you || !of.time);
+      const ai = ghosts[0].time ? [] : [{ of: ghosts[0], text: "AI" }];
+      return phase === "over" ? ai : [...ai, { of: you, text: "You" }];
+    },
+    /** Whether to mark where it ends. */
+    get racing() {
+      return phase === "ready" || phase === "run";
     },
     get ended() {
       return phase === "ended";
@@ -199,7 +205,7 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     },
     /** Whether anything moves by itself just now. */
     get moving() {
-      return phase === "hop" || phase === "leave" || phase === "run" || (phase === "over" && (watching ? index < snapshots.length : you.after < 3.6 || (rival !== null && !rival.time && steps * STEP < 40)));
+      return phase === "hop" || phase === "leave" || phase === "run" || (phase === "over" && (watching ? rest < 1.2 : you.after < 3.6 || (!ghosts[0].time && steps * STEP < 40)));
     },
     /** The letter a press would catch, to mark it. */
     get next() {
@@ -207,6 +213,8 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     },
     moment: (a: Actor, map: Map): Moment => {
       const s = seen(a);
+      if (!watching && phase !== "hop" && phase !== "leave") s.x += (a === you ? ASIDE.you : ASIDE.ai) * Math.max(0, 1 - (steps * STEP) / 0.6);
+      else if (!watching && a !== you) s.x += ASIDE.ai;
       const at = map.at(s.x, s.y);
       const m: Moment = { mode: s.mode, ...at, feet: map.at(s.x, s.y + HIPS).y, hand: at, dir: s.dir ?? 1, lean: 0, flip: s.flip ?? 0, twist: 0, flight: s.flight ?? 0, swing: 0, tucked: s.tucked ?? false, landing: s.landing ?? false, since: s.since ?? 0, look: s.look ?? 0 };
       if (s.mode === "swing") {
