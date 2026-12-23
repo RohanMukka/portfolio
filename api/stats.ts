@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import { summarize } from "./_telemetry";
+import { summarize } from "./_telemetry.js";
 
 /**
  * The last seven days of visits, for X-Ray (src/xray/XRay.tsx):

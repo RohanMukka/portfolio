@@ -107,7 +107,7 @@ const STORIES: { title: string; setup: Setup; caption: string }[] = [
   {
     title: "The timestamp",
     setup: { inputs: ["timestamp"], split: "business", profiles: "inductive" },
-    caption: `Too good. The data spans ${audit.timestampSpanDays} days and every timestamp has the same seconds value: the times were generated from the label. Dropped from every experiment.`,
+    caption: `Too good. Every date is just the review's ID number, counted in minutes, and the IDs run in an order that gives the fakes away. Dropped from every experiment.`,
   },
 ];
 

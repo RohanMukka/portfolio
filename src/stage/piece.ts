@@ -4,7 +4,7 @@ import type { NamePoints } from "./name";
 import type { LabelSet } from "./store";
 
 // One featured Work project per node in the scene.
-export const NODE_COUNT = 8;
+export const NODE_COUNT = 7;
 // The Skills stack's layers, top to bottom.
 export const LAYER_COUNT = 4;
 
@@ -39,8 +39,6 @@ export type Frame = {
   ring: { x: number; y: number; r: number };
   /** How far the camera has dived into a node as its case study opens (0 → 1). */
   dive: number;
-  /** How far the camera has left Work's rest view for its project tour (0 → 1). */
-  tour: number;
   /** Distance from the camera to what it's looking at: the depth-of-field focus. */
   focusDist: number;
   /** How built each layer of the Skills stack is (0 → 1), top to bottom. */
@@ -64,7 +62,7 @@ export interface Piece {
   setTheme(theme: Theme): void;
   /** World positions the page labels (Work's nodes, Skills' layers) and how visible each set is. */
   labels?(frame: Frame): Labels[];
-  /** Work's nodes in the world this frame, for the camera's project tour. */
+  /** Work's nodes in the world this frame, for the camera to dive into. */
   nodes?(): Vector3[];
   /** The hero name's points (name.ts), or null to let the stream have them all. */
   setName?(name: NamePoints | null): void;

@@ -10,7 +10,7 @@
     "perf": "node scripts/perf/budgets.mjs",
     "og": "node scripts/og/render.mjs",
     "data:reviewguard": "node scripts/proof/reviewguard.mjs",
-    "classic": "node scripts/classic/build.mjs"
+    "data:reviewguard-days": "node scripts/proof/reviewguard-days.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.18",
@@ -27,9 +27,7 @@
     "@types/node": "^22.14.0",
     "@types/three": "^0.180.0",
     "@vitejs/plugin-react": "^5.0.0",
-    "autoprefixer": "^10.4.24",
     "axe-core": "^4.14.0",
-    "postcss": "^8.5.6",
     "puppeteer-core": "^24.43.1",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.8.2",

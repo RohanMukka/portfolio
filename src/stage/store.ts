@@ -6,8 +6,14 @@
 // them through the functions below, which also wake the stage (it only
 // draws while something it shows is changing; see clock.ts).
 export const stageState = {
-  /** The Work node in focus (hovered, or the tour's stop), by featured project (0-based), or -1. */
+  /** The Work node in focus (hovered, or the project being read), by featured project (0-based), or -1. */
   focus: -1,
+  /** How many projects the pinned part of Work flies between, or 0 when
+      they're in normal flow (Leads.tsx). */
+  tourStops: 0,
+  /** Where the pinned part of Work stands between its projects, as the page
+      draws it: 0 at the first, 1 at the second, and so on. */
+  tourAt: 0,
   /** performance.now() when the intro began to open, or 0 while it's loading. */
   openedAt: 0,
   /** Where in the Skills scene (its data-progress, 0 → 1) each layer of the
@@ -70,7 +76,7 @@ export const wakeStage = (reason: string) => wake(reason);
 
 // Whether opening a case study now should dive into its node: only with a
 // 3D stage, and only from around Work, where the network is in view.
-export const canDive = () => stageState.chapter >= 0 && Math.abs(stageState.chapter - 2) < 0.6;
+export const canDive = () => stageState.chapter >= 0 && Math.abs(stageState.chapter - 1) < 0.6;
 
 // Dragging the Work network turns it; let go and it coasts to a stop
 // (`coast` false: the drag had stopped before letting go, so it stays put).
@@ -85,6 +91,34 @@ export const releaseSpin = (coast = true) => {
   if (!coast) stageState.spinSpeed = 0;
   stageState.spinning = false;
   wake("spin");
+};
+
+// The stretch of the pinned scene's scroll over which the camera flies from
+// the first project to the last.
+export const TOUR_RUN = [0.08, 0.92];
+// Between two projects the page first holds still, then changes, then holds
+// again.
+const CHANGE = [0.22, 0.78];
+
+/** Eased, with a touch of overshoot before it settles, so it clicks in. */
+export const settle = (t: number) => t * t * t * (t * (t * 6 - 15) + 10) + 0.2 * Math.sin(Math.PI * t) * t ** 3;
+
+/** Where `at` (0 at the first project, 1 at the second, …) is between
+    changes: the project before it and how far the change has gone. */
+export const tourChange = (at: number, stops: number) => {
+  const from = Math.max(0, Math.min(stops - 2, Math.floor(at)));
+  return { from, t: Math.min(1, Math.max(0, (at - from - CHANGE[0]) / (CHANGE[1] - CHANGE[0]))) };
+};
+
+export const setTourStops = (stops: number) => {
+  stageState.tourStops = stops;
+  wake("tour");
+};
+
+export const setTourAt = (at: number) => {
+  if (stageState.tourAt === at) return;
+  stageState.tourAt = at;
+  wake("tour");
 };
 
 export const setFocus = (index: number) => {

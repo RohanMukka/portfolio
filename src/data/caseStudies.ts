@@ -1,5 +1,6 @@
 // Case study pages for the featured projects, keyed by project title. Every
-// claim and number comes from that project's README.
+// claim and number comes from that project's repo: check it against the code, not
+// only the README.
 
 export interface CaseStudy {
   slug: string;
@@ -7,16 +8,21 @@ export interface CaseStudy {
   numbers: { value: string; label: string }[];
   decisions: { title: string; body: string }[];
   stack: string[];
+  paper?: {
+    title: string;
+    authors: string;
+    check: string; // how its numbers are kept honest
+    links: { label: string; href: string }[];
+  };
 }
 
 export const caseStudies: Record<string, CaseStudy> = {
   NexusRAG: {
     slug: "nexusrag",
     summary:
-      "A retrieval-augmented generation system that ingests PDFs, CSVs and web pages, finds context with hybrid dense and keyword search, streams grounded answers, and checks every answer for faithfulness to its sources.",
+      "A retrieval-augmented generation system that ingests PDFs, CSVs and web pages, finds context with hybrid dense and keyword search, and streams grounded answers. It compares each claim's words with its sources, but can't yet catch a “not”.",
     numbers: [
-      { value: "~15–20%", label: "better recall on keyword-heavy queries from RRF fusion (the README's estimate)" },
-      { value: "<50 ms", label: "added by keeping a parallel BM25 index" },
+      { value: "60 / 40", label: "weight on meaning against exact words when the two rankings merge" },
       { value: "5 turns", label: "of conversation memory for follow-up questions" },
     ],
     decisions: [
@@ -40,14 +46,14 @@ export const caseStudies: Record<string, CaseStudy> = {
     summary:
       "A real-time pipeline that pushes e-commerce clickstream events through Kafka, aggregates them in rolling windows and serves a live dashboard, built to exercise consumer-group failover, partitioning, backpressure and dead-letter queues.",
     numbers: [
-      { value: "5,000+", label: "synthetic events per second ingested" },
+      { value: "5,000", label: "synthetic events per second: the target it was built for" },
       { value: "6", label: "Kafka partitions shared by a consumer group" },
-      { value: "~40%", label: "smaller messages with LZ4 compression" },
+      { value: "3", label: "rolling windows: 1, 5 and 15 minutes" },
     ],
     decisions: [
       {
         title: "At-least-once delivery",
-        body: "Simpler than exactly-once, and safe here: the aggregations are counters, so a duplicate event changes nothing that matters.",
+        body: "Simpler than exactly-once, at a cost: the aggregations are running totals, so a redelivered event is counted twice.",
       },
       {
         title: "A hot path and a cold path",
@@ -110,30 +116,6 @@ export const caseStudies: Record<string, CaseStudy> = {
     ],
     stack: ["Airflow", "MLflow", "XGBoost", "PyTorch", "Evidently", "SHAP", "FastAPI", "GitHub Actions"],
   },
-  "Multi-Agent Course Builder": {
-    slug: "course-builder",
-    summary:
-      "A team of AI agents that research a topic, judge the research and write a course from it. Each agent runs as its own microservice, and they talk over Google's Agent-to-Agent (A2A) protocol.",
-    numbers: [
-      { value: "4", label: "agents, each deployed as its own Cloud Run service" },
-      { value: "A2A", label: "protocol between agents, found through agent cards" },
-    ],
-    decisions: [
-      {
-        title: "One service per agent",
-        body: "The researcher, judge and builder deploy and scale on their own; the orchestrator reaches each one as a remote A2A agent.",
-      },
-      {
-        title: "A judge before the builder",
-        body: "The orchestrator runs research and judging in an ADK loop, then hands the result to the builder in sequence.",
-      },
-      {
-        title: "Authenticated calls between services",
-        body: "A shared httpx client signs service-to-service requests on Cloud Run, and agent card URLs are rewritten for the deployed hosts.",
-      },
-    ],
-    stack: ["Google ADK", "A2A", "Python", "Google Search", "Cloud Run"],
-  },
   SafeFlow: {
     slug: "safeflow",
     summary:
@@ -153,8 +135,8 @@ export const caseStudies: Record<string, CaseStudy> = {
         body: "Every request and tool call is traced with OpenTelemetry into Arize Phoenix. Before a mitigation, the Analysis Agent queries those spans to see how past steward dispatches changed how fast congestion cleared.",
       },
       {
-        title: "A person approves operational actions",
-        body: "Operational actions wait for an operator's approval at /api/agent/approve. The agents propose; someone in the control room signs off.",
+        title: "A safety rule on every reroute",
+        body: "The gateway refuses to send crowds to a gate that is VIP-only or under maintenance, even when an agent asks for it.",
       },
     ],
     stack: ["Google ADK", "Gemini 2.5 Flash", "FastAPI", "MongoDB Atlas", "OpenTelemetry", "Arize Phoenix", "React Three Fiber", "Cloud Run"],
@@ -164,9 +146,8 @@ export const caseStudies: Record<string, CaseStudy> = {
     summary:
       "An adaptive learning platform where students explain a concept in their own words instead of picking an answer. An agent pipeline diagnoses misconceptions, grades the explanation on Bloom's taxonomy, adapts the next question and schedules review with SM-2.",
     numbers: [
-      { value: "83.3%", label: "misconception diagnosis accuracy against human grading" },
       { value: "6 × 4", label: "misconception types and Bloom's levels scored" },
-      { value: "3.2 s", label: "average feedback latency on Llama 3.1 8B" },
+      { value: "4", label: "agents that read each answer in turn" },
     ],
     decisions: [
       {
@@ -187,11 +168,11 @@ export const caseStudies: Record<string, CaseStudy> = {
   ReviewGuard: {
     slug: "reviewguard",
     summary:
-      "A two-branch fake review detector for YelpCHI, and an audit of how much of the performance usually reported on that benchmark is real.",
+      "A two-branch fake review detector, and an audit of my copy of the YelpCHI data: how much of a model's score on it is real, and how much is leaked.",
     numbers: [
       { value: "0.805", label: "business-level AUC on businesses never seen in training" },
       { value: "0.951", label: "AUC from a business's fake rate alone: the leak it exposes" },
-      { value: "0.965", label: "AUC from the raw timestamp alone, so dates were dropped" },
+      { value: "0.965", label: "AUC from the date column alone, so dates were dropped" },
     ],
     decisions: [
       {
@@ -200,7 +181,7 @@ export const caseStudies: Record<string, CaseStudy> = {
       },
       {
         title: "Audit the data before modelling",
-        body: "The date column is label-contaminated and the shipped behavioral features are noise (≤ 0.005 correlation), so both are excluded.",
+        body: "Every date is the review's ID number counted in minutes, in an order that gives the fakes away. The supplied behavioral features are noise (≤ 0.005 correlation). Both are excluded.",
       },
       {
         title: "Control for graph shortcuts",
@@ -212,6 +193,16 @@ export const caseStudies: Record<string, CaseStudy> = {
       },
     ],
     stack: ["Python", "PyTorch", "scikit-learn", "TF-IDF + SVD", "Focal loss", "GNN"],
+    paper: {
+      title: "The Protocol Gap Is Not a Property of Your Model: Leakage and Information in YelpCHI Fake Review Detection",
+      authors: "Rohan Mukka and Rithwik Reddy Donthi Reddy, University of Oklahoma",
+      check: "Every push to the repo compares each number in the paper with the saved results, and fails if one has drifted.",
+      links: [
+        { label: "Read the paper", href: "https://github.com/RohanMukka/ReviewGuard/blob/main/paper/main.pdf" },
+        { label: "Poster", href: "https://github.com/RohanMukka/ReviewGuard/blob/main/poster/reviewguard_poster.pdf" },
+        { label: "Number checks", href: "https://github.com/RohanMukka/ReviewGuard/actions/workflows/ci.yml" },
+      ],
+    },
   },
 };
 

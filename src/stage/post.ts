@@ -22,8 +22,8 @@ import type { StagePass } from "./store";
 // (a fine moving grain, a vignette, a trace of colour fringing toward the
 // corners), straight onto the screen.
 //
-// The bloom is three.js's UnrealBloomPass, pass for pass and number for
-// number (the look was approved with it), but the chain around it is folded
+// The bloom is three.js's UnrealBloomPass, pass for pass (the look was
+// approved with it) but for its kernels (see gaussian), and the chain around it is folded
 // together: the old EffectComposer chain went over the full screen four
 // times a frame (scene, bloom blend, colour conversion, film), this one
 // twice (scene, finish).
@@ -43,7 +43,7 @@ const LOOK = {
 // alpha (the sum of the five weights, 2.1) as the blend factor, so the glow
 // it added was weight × 2.1 × the sum of the levels. GLOW is that product.
 const THRESHOLD = 0.6;
-const KERNELS = [3, 5, 7, 9, 11];
+const KERNELS = [4, 7, 9, 12, 15];
 const LEVEL_WEIGHT = 0.7 * 0.6;
 const GLOW = LEVEL_WEIGHT * (LEVEL_WEIGHT * KERNELS.length);
 
@@ -79,8 +79,8 @@ const brightShader = /* glsl */ `
   }
 `;
 
-// One direction of a separable Gaussian, sigma = KERNEL_RADIUS texels of the
-// level being drawn, truncated at that radius (as UnrealBloomPass's).
+// One direction of a separable Gaussian, reaching KERNEL_RADIUS texels of
+// the level being drawn.
 const blurShader = /* glsl */ `
   uniform sampler2D tSource;
   uniform vec2 uStep;
@@ -160,9 +160,12 @@ const fullScreenTriangle = () => {
 
 const buffer = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
 
-// UnrealBloomPass's kernel weights for a blur of the given radius.
+// Kernel weights for a blur of the given radius. UnrealBloomPass sets sigma
+// to the radius itself, which cuts the curve off high and leaves a square
+// edge round every small bright point; 0.4 of it fades out in full. The
+// radii are a third larger than its own to keep the glow as wide.
 const gaussian = (radius: number) =>
-  Array.from({ length: radius }, (_, i) => (0.39894 * Math.exp((-0.5 * i * i) / (radius * radius))) / radius);
+  Array.from({ length: radius }, (_, i) => Math.exp(-0.5 * (i / (radius * 0.4)) ** 2));
 
 export const createLens = (renderer: WebGLRenderer, scene: Scene, camera: Camera, theme: Theme): Lens => {
   const triangle = fullScreenTriangle();

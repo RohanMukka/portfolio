@@ -1,16 +1,17 @@
-// Renders public/og.png, the picture a shared link shows (LinkedIn, Slack,
-// X...): 1200 x 630, in the site's own fonts and dark colours, saying what
-// the hero says. Run it again whenever the hero's copy changes:
+// Renders the pictures a shared link shows (LinkedIn, Slack, X...), 1200 x
+// 630, in the site's own fonts and dark colours: public/og.png, with the
+// name and the claim, and public/og/<slug>.png for each case
+// study, with its first number. Run it again whenever that copy changes:
 //
-//   node scripts/og/render.mjs
+//   npm run og
 //
 // Chrome comes from CHROME_PATH (or the usual install place), as in
 // scripts/perf/budgets.mjs.
 import fs from "node:fs";
 import path from "node:path";
 import puppeteer from "puppeteer-core";
+import { createServer } from "vite";
 
-const OUT = path.resolve("public/og.png");
 // Inlined, since a page set from a string may not read local files.
 const font = (file) => `data:font/woff2;base64,${fs.readFileSync(path.resolve("public/fonts", file)).toString("base64")}`;
 const CHROME =
@@ -21,7 +22,39 @@ const CHROME =
   }[process.platform] ??
   "/usr/bin/google-chrome";
 
-const html = `<!doctype html>
+// Vite reads the site's own TypeScript, so the pictures can't say anything else.
+const vite = await createServer({ server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
+const { caseStudies } = await vite.ssrLoadModule("/src/data/caseStudies.ts");
+const { projects } = await vite.ssrLoadModule("/src/data/projects.ts");
+await vite.close();
+
+const page = (body, css) => `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Inter"; src: url("${font("inter-latin.woff2")}") format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Inter Tight"; src: url("${font("inter-tight-latin.woff2")}") format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Instrument Serif"; src: url("${font("instrument-serif-italic-latin.woff2")}") format("woff2"); font-style: italic; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; }
+  body {
+    position: relative; overflow: hidden; color: #f8fafc; font-family: "Inter", sans-serif;
+    background: radial-gradient(70% 90% at 78% 30%, #17204a 0%, transparent 70%), radial-gradient(70% 80% at 20% 80%, #1d1440 0%, transparent 70%), #0a0a0d;
+  }
+  .name { position: absolute; left: 64px; top: 52px; font: 700 34px/1 "Inter Tight"; letter-spacing: -0.04em; }
+  .role { position: absolute; right: 64px; top: 56px; font-size: 24px; line-height: 1; color: #cbd5e1; }
+  em { font-family: "Instrument Serif", serif; font-style: italic; font-weight: 400; letter-spacing: 0; color: #f97316; }
+  ${css}
+</style>
+</head>
+<body>${body}</body>
+</html>`;
+
+const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+// The first screen: the name, the brand line and the claim.
+const home = () => `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
@@ -82,18 +115,43 @@ const html = `<!doctype html>
 </body>
 </html>`;
 
+const project = (title, study) => {
+  const { tagline } = projects.find((p) => p.title === title);
+  const [first] = study.numbers;
+  return page(
+    `<p class="name">Rohan Mukka</p><p class="role">AI/ML engineer</p>
+     <div class="what"><h1>${escape(title)}</h1><p><em>${escape(tagline)}</em></p></div>
+     <div class="number"><strong>${escape(first.value)}</strong><span>${escape(first.label)}</span></div>`,
+    `.what { position: absolute; left: 60px; top: 158px; right: 64px; }
+     .what h1 { font: 700 148px/0.95 "Inter Tight"; letter-spacing: -0.055em; }
+     .what p { margin-top: 18px; font-size: 52px; line-height: 1.05; }
+     .number { position: absolute; left: 64px; right: 64px; bottom: 56px; padding-top: 30px; border-top: 2px solid rgb(248 250 252 / 0.18); display: flex; align-items: center; gap: 32px; }
+     .number strong { font: 700 92px/0.9 "Inter Tight"; letter-spacing: -0.05em; white-space: nowrap; }
+     .number span { font-size: 28px; line-height: 1.3; color: #cbd5e1; max-width: 620px; }`,
+  );
+};
+
+const pictures = [
+  ["public/og.png", home()],
+  ...Object.entries(caseStudies).map(([title, study]) => [`public/og/${study.slug}.png`, project(title, study)]),
+];
+
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
 try {
-  const page = await browser.newPage();
-  await page.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
-  await page.setContent(html, { waitUntil: "load" });
-  await page.evaluate(() => document.fonts.ready);
-  const missing = await page.evaluate(() =>
-    ["800 1em 'Inter Tight'", "italic 1em 'Instrument Serif'", "500 1em 'JetBrains Mono'"].filter((f) => !document.fonts.check(f)),
-  );
-  if (missing.length) throw new Error(`fonts didn't load: ${missing.join(", ")}`);
-  await page.screenshot({ path: OUT, type: "png" });
-  console.log(`wrote ${path.relative(process.cwd(), OUT)}`);
+  fs.mkdirSync("public/og", { recursive: true });
+  const tab = await browser.newPage();
+  await tab.setViewport({ width: 1200, height: 630, deviceScaleFactor: 1 });
+  for (const [out, html] of pictures) {
+    await tab.setContent(html, { waitUntil: "load" });
+    const missing = await tab.evaluate(async () => {
+      const faces = ["700 1em 'Inter Tight'", "italic 1em 'Instrument Serif'", "400 1em 'Inter'", "500 1em 'JetBrains Mono'"];
+      await Promise.all(faces.map((f) => document.fonts.load(f)));
+      return faces.filter((f) => !document.fonts.check(f));
+    });
+    if (missing.length) throw new Error(`fonts didn't load: ${missing.join(", ")}`);
+    await tab.screenshot({ path: path.resolve(out), type: "png" });
+    console.log(`wrote ${out}`);
+  }
 } finally {
   await browser.close();
 }

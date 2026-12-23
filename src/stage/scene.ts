@@ -26,7 +26,7 @@ import { createParticles } from "./particles";
 import { createLens } from "./post";
 import { sampleName } from "./name";
 import { LAYER_COUNT, NODE_COUNT, SAFE_ZONES, type Frame, type Piece } from "./piece";
-import { emitStageLabels, onStageWake, stageState, stageStats, type LabelSet, type ScreenPoint } from "./store";
+import { emitStageLabels, onStageWake, stageState, stageStats, settle, TOUR_RUN, type LabelSet, type ScreenPoint } from "./store";
 import { CHAPTERS, createTimeline, type TimelineReading } from "./timeline";
 import { cameraAt, FLOOR_Y, PLACE_COUNT, placePositions, placeRotations, VIEW_DISTANCE } from "./world";
 
@@ -52,7 +52,7 @@ const THEMES = {
     bg: "#0a0a0d",
     glows: [["#1e3a8a", 0.24], ["#312e81", 0.2], ["#5b21b6", 0.06]] as const,
     dots: "#94a3b8",
-    dotAlpha: 0.2,
+    dotAlpha: 0.15,
     dust: "#a5b4fc",
     dustAlpha: 0.55,
   },
@@ -103,7 +103,6 @@ const dustVertex = /* glsl */ `
   uniform float uViewH;
   uniform float uPixel;
   varying float vAlpha;
-  varying float vNear;
   void main() {
     float u = aSeed.z * ${(PLACE_COUNT + 0.6).toFixed(1)} - 0.8;
     int i = int(clamp(floor(u), 0.0, ${(PLACE_COUNT - 2).toFixed(1)}));
@@ -113,14 +112,14 @@ const dustVertex = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
     float dist = -mv.z;
     gl_Position = projectionMatrix * mv;
-    // Motes right by the lens are out of focus: big, faint, flat discs.
-    float near = smoothstep(4.0, 1.5, dist);
+    // Motes right by the lens fade out: as big soft discs they read as
+    // smudges on the page.
+    float near = smoothstep(5.0, 3.0, dist);
     float size = 0.025 * uViewH / (2.0 * uTanHalf * max(dist, 0.5));
-    gl_PointSize = dist < 0.3 ? 0.0 : min(mix(size, 26.0 * uPixel, near), 40.0);
+    gl_PointSize = dist < 0.3 ? 0.0 : min(size, 12.0 * uPixel);
     // Twinkle, and fade into the distance.
     vAlpha = (0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * (0.6 + aSeed.w) + aSeed.x * 40.0), 3.0))
-      * exp(-max(dist - 10.0, 0.0) * 0.03) * mix(1.0, 0.12, near);
-    vNear = near;
+      * exp(-max(dist - 10.0, 0.0) * 0.03) * (1.0 - near);
   }
 `;
 
@@ -128,9 +127,8 @@ const dustFragment = /* glsl */ `
   uniform vec3 uColor;
   uniform float uAlpha;
   varying float vAlpha;
-  varying float vNear;
   void main() {
-    float soft = smoothstep(0.5, mix(0.0, 0.38, vNear), length(gl_PointCoord - 0.5));
+    float soft = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
     gl_FragColor = vec4(uColor, soft * vAlpha * uAlpha);
     #include <colorspace_fragment>
   }
@@ -333,7 +331,6 @@ export const createStage = (
     viewH: 1,
     tanHalf,
     ring: { x: 0, y: 0, r: 3 },
-    tour: 0,
     dive: 0,
     focusDist: VIEW_DISTANCE,
     layers: [0, 0, 0, 0],
@@ -360,7 +357,7 @@ export const createStage = (
 
   // Blocks of the page's text (data-stage-safe) that the swarm fades behind:
   // the ones on screen, in normalised device coordinates. Skipped when inert
-  // (the tour's captions not showing) or nearly transparent.
+  // or nearly transparent.
   const placeSafeZones = () => {
     let n = 0;
     for (const el of document.querySelectorAll<HTMLElement>("[data-stage-safe]")) {
@@ -413,34 +410,34 @@ export const createStage = (
   const forward = new Vector3();
   const right = new Vector3();
   const up = new Vector3();
-  const tourNode = new Vector3();
-  const tourEye = new Vector3();
-  const tourTarget = new Vector3();
-  const tourOffset = new Vector3();
   const smooth = (a: number, b: number, x: number) => {
     const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
 
-  // Work's tour: while its pinned scene scrolls, the camera leaves the rest
-  // view and flies close to each featured project's node in turn, holding
-  // on each for most of its stretch of scroll. The node sits right of
-  // centre, beside the caption (on phones, above it).
+  // Work's pinned scene: the camera leaves the rest view and flies close to
+  // each leading project's node in turn, holding on each. The node sits
+  // right of centre, where the project's working piece opens out of it.
+  const tourNode = new Vector3();
+  const tourEye = new Vector3();
+  const tourTarget = new Vector3();
+  const tourOffset = new Vector3();
   const placeTour = () => {
     const nodes = piece.nodes?.();
-    const p = frame.progress[2];
-    frame.tour = nodes ? Math.max(0, 1 - Math.abs(frame.chapter - 2) * 2) * smooth(0, 0.05, p) * (1 - smooth(0.95, 1, p)) : 0;
-    if (!nodes || frame.tour <= 0) return;
-    const at = Math.min(1, Math.max(0, (p - 0.05) / 0.9)) * (NODE_COUNT - 1);
-    const i = Math.min(NODE_COUNT - 2, Math.floor(at));
-    tourNode.lerpVectors(nodes[i], nodes[i + 1], smooth(0.35, 0.65, at - i));
-    tourOffset.set(frame.mobile ? 0 : -1.4, frame.mobile ? -0.9 : 0, 0).applyMatrix3(placeRotations[2]);
-    tourTarget.copy(tourNode).add(tourOffset);
-    tourOffset.set(0, 0.3, frame.mobile ? 4.8 : 4.4).applyMatrix3(placeRotations[2]);
-    tourEye.copy(tourTarget).add(tourOffset);
-    eye.lerp(tourEye, frame.tour);
-    target.lerp(tourTarget, frame.tour);
-    frame.focusDist += (eye.distanceTo(tourNode) - frame.focusDist) * frame.tour;
+    const stops = stageState.tourStops;
+    if (!nodes || stops < 2) return;
+    const p = frame.progress[1];
+    const weight = Math.max(0, 1 - Math.abs(frame.chapter - 1) * 2) * smooth(0, TOUR_RUN[0], p) * (1 - smooth(TOUR_RUN[1], 1, p));
+    if (weight <= 0) return;
+    // It goes with the boxes, wherever the page has them (Leads.tsx).
+    const at = Math.min(stops - 1, Math.max(0, stageState.tourAt));
+    const i = Math.min(stops - 2, Math.floor(at));
+    tourNode.lerpVectors(nodes[i], nodes[i + 1], settle(at - i));
+    tourTarget.copy(tourNode).add(tourOffset.set(-1.3, 0, 0).applyMatrix3(placeRotations[1]));
+    tourEye.copy(tourTarget).add(tourOffset.set(0, 0.3, 4.4).applyMatrix3(placeRotations[1]));
+    eye.lerp(tourEye, weight);
+    target.lerp(tourTarget, weight);
+    frame.focusDist += (eye.distanceTo(tourNode) - frame.focusDist) * weight;
   };
 
   // Opening a case study: the camera turns to the project's node and flies
@@ -549,12 +546,12 @@ export const createStage = (
     changing ||= frame.intro > 0 && frame.intro < 1;
     if (frame.chapter > 3.5) placeRing();
     // Each Skills layer locks into place as its stretch of the scene scrolls by.
-    frame.travel = Math.sin(Math.PI * (frame.chapter % 1));
-    placeSafeZones();
     frame.layers.forEach((_, k) => {
       const at = stageState.layerAt[k];
       frame.layers[k] = stageState.layers[k] = smooth(at - 0.05, at + 0.04, frame.progress[3]);
     });
+    frame.travel = Math.sin(Math.PI * (frame.chapter % 1));
+    placeSafeZones();
 
     placeCamera();
     backdropUniforms.uDrift.value.set(pointer.x * 0.08 * pointer.on, pointer.y * 0.06 * pointer.on);

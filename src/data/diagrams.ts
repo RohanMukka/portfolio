@@ -33,7 +33,7 @@ export const diagrams: Record<string, Diagram> = {
       { id: "fusion", label: "RRF fusion", sub: "rank merge", col: 1, row: 2 },
       { id: "sparse", label: "Sparse", sub: "BM25", col: 2, row: 2 },
       { id: "llm", label: "LLM", sub: "context · stream", col: 1, row: 3 },
-      { id: "check", label: "Fact check", sub: "faithfulness", col: 2, row: 3 },
+      { id: "check", label: "Source check", sub: "word overlap", col: 2, row: 3 },
     ],
     edges: [
       { from: "src", to: "dense" },
@@ -47,9 +47,9 @@ export const diagrams: Record<string, Diagram> = {
     ],
   },
   StreamSense: {
-    fact: "5,000+ events a second through Kafka",
+    fact: "Built for a target of 5,000 events a second",
     nodes: [
-      { id: "prod", label: "Producers", sub: "5k events/s", col: 0, row: 0 },
+      { id: "prod", label: "Producers", sub: "target 5k/s", col: 0, row: 0 },
       { id: "kafka", label: "Kafka", sub: "6 partitions", col: 1, row: 0 },
       { id: "cons", label: "Consumers", sub: "1m · 5m · 15m", col: 2, row: 0 },
       { id: "dlq", label: "Dead letters", sub: "bad events", col: 1, row: 1 },
@@ -113,24 +113,8 @@ export const diagrams: Record<string, Diagram> = {
       { from: "retrain", to: "train" },
     ],
   },
-  "Multi-Agent Course Builder": {
-    fact: "Four agents talking over A2A on Cloud Run",
-    nodes: [
-      { id: "app", label: "Web app", sub: "progress · results", col: 1, row: 0.5 },
-      { id: "orch", label: "Orchestrator", sub: "ADK loop", col: 1, row: 1.5 },
-      { id: "research", label: "Researcher", sub: "Google Search", col: 0, row: 2.5 },
-      { id: "judge", label: "Judge", sub: "grades research", col: 1, row: 2.5 },
-      { id: "builder", label: "Builder", sub: "writes course", col: 2, row: 2.5 },
-    ],
-    edges: [
-      { from: "app", to: "orch" },
-      { from: "orch", to: "research", route: "hv" },
-      { from: "orch", to: "judge" },
-      { from: "orch", to: "builder", route: "hv" },
-    ],
-  },
   "EduLens AI": {
-    fact: "83.3% misconception accuracy against human grading",
+    fact: "6 misconception types across 4 Bloom's levels",
     nodes: [
       { id: "student", label: "Student", sub: "explains it", col: 0, row: 0.5 },
       { id: "gate", label: "Gatekeeper", sub: "agent", col: 1, row: 0.5 },
@@ -149,11 +133,33 @@ export const diagrams: Record<string, Diagram> = {
       { from: "bloom", to: "teacher" },
     ],
   },
+  // From its description in projects.ts.
+  "Polarization Detection": {
+    fact: "Four approaches compared across 22 languages",
+    nodes: [
+      { id: "data", label: "22 languages", sub: "SemEval 2026 Task 9", col: 0, row: 1.5 },
+      { id: "mbert", label: "mBERT", col: 1, row: 0 },
+      { id: "mt5", label: "mT5", col: 1, row: 1 },
+      { id: "lora", label: "LoRA adapters", col: 1, row: 2 },
+      { id: "llm", label: "LLM prompting", col: 1, row: 3 },
+      { id: "best", label: "Generalized best", sub: "multilingual LoRA", col: 2, row: 1.5 },
+    ],
+    edges: [
+      { from: "data", to: "mbert" },
+      { from: "data", to: "mt5" },
+      { from: "data", to: "lora" },
+      { from: "data", to: "llm" },
+      { from: "mbert", to: "best", route: "hv" },
+      { from: "mt5", to: "best", route: "hv" },
+      { from: "lora", to: "best", route: "hv" },
+      { from: "llm", to: "best", route: "hv" },
+    ],
+  },
   SafeFlow: {
     fact: "Agents never write to the database themselves",
     nodes: [
       { id: "ui", label: "Command center", sub: "React · 3D stadium", col: 0, row: 0 },
-      { id: "api", label: "Gateway", sub: "FastAPI · approvals", col: 1, row: 0 },
+      { id: "api", label: "Gateway", sub: "FastAPI · safety rule", col: 1, row: 0 },
       { id: "db", label: "MongoDB Atlas", sub: "gates · stewards", col: 2, row: 0 },
       { id: "sup", label: "Supervisor", sub: "ADK · sequential", col: 1, row: 1 },
       { id: "analysis", label: "Analysis", sub: "reads past traces", col: 0, row: 2 },

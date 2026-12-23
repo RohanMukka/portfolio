@@ -5,7 +5,7 @@ import { useMotionPaused } from "../../lib/motion";
 
 // What a project looks like in Work: real footage of it running when there
 // is some, else its system diagram, else a type-only cover.
-// Drawn in a 400 × 300 box, so the parent sets a 4:3 aspect ratio.
+// Drawn 400 wide: a cover is 300 tall, a diagram as tall as its rows.
 
 const W = 400;
 const H = 300;
@@ -20,53 +20,67 @@ const edgePath = (a: DiagramNode, b: DiagramNode, route: DiagramEdge["route"] = 
   return route === "hv" ? `M${x1},${y1} L${x2},${y1} L${x2},${y2}` : `M${x1},${y1} L${x1},${y2} L${x2},${y2}`;
 };
 
-const Blueprint = ({ id }: { id: string }) => (
+const Blueprint = ({ id, y = 0, h = H }: { id: string; y?: number; h?: number }) => (
   <>
     <defs>
       <pattern id={id} width="20" height="20" patternUnits="userSpaceOnUse">
         <path d="M20,0 L0,0 L0,20" fill="none" stroke="var(--text-primary)" strokeOpacity="0.07" strokeWidth="1" />
       </pattern>
     </defs>
-    <rect width={W} height={H} fill="var(--bg-elevated)" />
-    <rect width={W} height={H} fill={`url(#${id})`} />
+    <rect y={y} width={W} height={h} fill="var(--bg-elevated)" />
+    <rect y={y} width={W} height={h} fill={`url(#${id})`} />
   </>
 );
 
-const SystemDiagram = ({ diagram, playing }: { diagram: Diagram; playing: boolean }) => {
+// How long a `brief` diagram's packets run, so the page can come to rest.
+const BRIEF_MS = 9000;
+
+const SystemDiagram = ({ diagram, brief }: { diagram: Diagram; brief: boolean }) => {
   const gridId = useId();
   const byId = Object.fromEntries(diagram.nodes.map((n) => [n.id, n]));
+  const rows = diagram.nodes.map(cy);
+  const top = Math.min(...rows) - BOX_H / 2 - 22;
+  const height = Math.max(...rows) + BOX_H / 2 + 22 - top;
   const paths = diagram.edges.map((e) => edgePath(byId[e.from], byId[e.to], e.route));
 
   // The packets are SMIL animations, which the browser runs on the main
   // thread with a layout every frame, even off screen. They run only while
-  // the diagram is on screen (and, in the hover preview, showing), and not
-  // while the visitor has paused motion.
+  // the diagram is on screen, and not while the visitor has paused motion.
   const svgRef = useRef<SVGSVGElement>(null);
   const still = useMotionPaused();
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     let onScreen = false;
-    const apply = () => (onScreen && playing && !still ? svg.unpauseAnimations() : svg.pauseAnimations());
+    let timer = 0;
+    const apply = () => {
+      clearTimeout(timer);
+      if (!onScreen || still) return svg.pauseAnimations();
+      svg.unpauseAnimations();
+      if (brief) timer = window.setTimeout(() => svg.pauseAnimations(), BRIEF_MS);
+    };
     const observer = new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting;
       apply();
     });
     observer.observe(svg);
     apply();
-    return () => observer.disconnect();
-  }, [playing, still]);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [still, brief]);
 
   return (
-    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="block w-full h-full" role="img" aria-label={diagram.fact}>
-      <Blueprint id={gridId} />
+    <svg ref={svgRef} viewBox={`0 ${top} ${W} ${height}`} className="block w-full" role="img" aria-label={diagram.fact}>
+      <Blueprint id={gridId} y={top} h={height} />
       {paths.map((d) => (
         <path key={d} d={d} fill="none" stroke="var(--text-primary)" strokeOpacity="0.28" strokeWidth="1.25" />
       ))}
       {/* Packets travel centre to centre; the boxes drawn over them hide the ends. */}
       {paths.map((d, i) => (
         <circle key={`p${d}`} r="2.75" fill="var(--accent)">
-          <animateMotion dur="2.2s" begin={`${(i * 0.37) % 2.2}s`} repeatCount="indefinite" path={d} />
+          <animateMotion dur="2.2s" begin={`-${(i * 0.37) % 2.2}s`} repeatCount="indefinite" path={d} />
         </circle>
       ))}
       {diagram.nodes.map((n) => (
@@ -117,17 +131,16 @@ const TypeCover = ({ project }: { project: Project }) => {
 
 export const factFor = (project: Project) => diagrams[project.title]?.fact;
 
-// Real footage: the clip loops while `playing` (a hidden preview stops), else
-// the still.
-const Footage = ({ media, playing }: { media: ProjectMedia; playing: boolean }) => {
+// Real footage: the clip loops until the visitor pauses motion, else the still.
+const Footage = ({ media }: { media: ProjectMedia }) => {
   const video = useRef<HTMLVideoElement>(null);
   const still = useMotionPaused();
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    if (playing && !still) v.play().catch(() => {});
+    if (!still) v.play().catch(() => {});
     else v.pause();
-  }, [playing, still]);
+  }, [still]);
   const fit = "block w-full h-full object-cover object-top";
   if (!media.clip) return <img src={media.still} alt={media.shows} loading="lazy" className={fit} />;
   return <video ref={video} src={media.clip} poster={media.still} muted loop playsInline preload="none" aria-label={media.shows} className={fit} />;
@@ -135,10 +148,10 @@ const Footage = ({ media, playing }: { media: ProjectMedia; playing: boolean }) 
 
 // A case study's Architecture section asks for the system itself; everywhere
 // else real footage of a project beats a drawing of it.
-const ProjectVisual = ({ project, architecture = false, playing = true }: { project: Project; architecture?: boolean; playing?: boolean }) => {
+const ProjectVisual = ({ project, architecture = false, brief = false }: { project: Project; architecture?: boolean; brief?: boolean }) => {
   const diagram = diagrams[project.title];
-  if (project.media && !architecture) return <Footage media={project.media} playing={playing} />;
-  if (diagram) return <SystemDiagram diagram={diagram} playing={playing} />;
+  if (project.media && !architecture) return <Footage media={project.media} />;
+  if (diagram) return <SystemDiagram diagram={diagram} brief={brief} />;
   return <TypeCover project={project} />;
 };
 

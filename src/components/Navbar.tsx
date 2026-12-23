@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useScroll, useSpring } from "framer-motion";
 import { ArrowDown, Pause, Play } from "lucide-react";
 import { useActiveSection } from "../lib/useActiveSection";
-import { useMediaQuery } from "../lib/useMediaQuery";
+import { useMedia } from "../lib/useMedia";
 import { useModal } from "../lib/useModal";
 import { setMotionPaused, useMotionPaused } from "../lib/motion";
 import { setPageScrollPaused } from "../lib/smoothScroll";
@@ -11,8 +11,8 @@ import { RESUME_FILE, RESUME_URL } from "../lib/resume";
 import ThemeButton from "./ThemeButton";
 
 const LINKS = [
-  { name: "About", id: "architecture" },
   { name: "Work", id: "projects" },
+  { name: "About", id: "about" },
   { name: "Skills", id: "skills" },
   { name: "Credentials", id: "credentials" },
   { name: "Contact", id: "contact" },
@@ -39,8 +39,8 @@ const MotionButton = () => {
 };
 
 // A slim bar across the top: the name with a readout of the section you're
-// in, the sections as small caps (the current one underlined), and a theme
-// button. It stays off the landing page until the visitor scrolls, and a
+// in, the sections as small caps (the current one underlined), the résumé,
+// and the motion and theme buttons. It stays off the landing page until the visitor scrolls, and a
 // hairline along its top fills with the page's progress. Phones get a
 // full-screen menu, which behaves as a dialog: the bar (with its Close
 // button) and the menu keep focus, the page behind goes inert, and Escape
@@ -54,7 +54,7 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
   const closeMenu = useCallback(() => setMobileOpen(false), []);
   // The menu only exists on phones; a window that grows past them closes it
   // rather than leaving the page inert behind a menu that's no longer drawn.
-  const wide = useMediaQuery(`(min-width: ${MD}px)`);
+  const wide = useMedia(`(min-width: ${MD}px)`);
 
   const { scrollYProgress } = useScroll();
   const progress = useSpring(scrollYProgress, { stiffness: 100, damping: 30, restDelta: 0.001 });
@@ -82,7 +82,7 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
       >
         <div className="nav-bar">
           <motion.div className="absolute top-0 left-0 h-px w-full bg-accent origin-left" style={{ scaleX: progress }} />
-          <div className="flex items-center justify-between gap-6 px-5 md:px-10 py-4">
+          <div className="flex items-center justify-between gap-6 px-6 md:px-14 py-4">
             <a href="#" className="flex items-baseline gap-4 min-w-0">
               <span className="shrink-0 whitespace-nowrap font-display font-semibold text-lg tracking-tight text-primary-text">Rohan Mukka</span>
               {/* Hidden where the section links leave it no room (md up to lg). */}
@@ -91,7 +91,7 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
               </span>
             </a>
 
-            <div className="hidden md:flex items-center gap-8">
+            <div className="hidden md:flex items-center gap-4 lg:gap-8">
               {LINKS.map((link) => {
                 const isActive = active === link.id;
                 return (
@@ -109,6 +109,10 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
                   </a>
                 );
               })}
+              <a href={RESUME_URL} download={RESUME_FILE} className="group inline-flex items-center gap-1.5 hud text-primary-text hover:text-accent transition-colors">
+                Resume
+                <ArrowDown size={13} className="transition-transform duration-300 group-hover:translate-y-0.5" aria-hidden="true" />
+              </a>
               <div className="flex items-center gap-2">
                 <MotionButton />
                 <ThemeButton />
@@ -158,8 +162,6 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
                 </motion.a>
               ))}
             </nav>
-            {/* Phones have no floating Resume button (it would sit over the
-                page's own buttons), so the menu carries it. */}
             <motion.a
               href={RESUME_URL}
               download={RESUME_FILE}

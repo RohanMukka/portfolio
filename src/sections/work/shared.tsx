@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import { ExternalLink, Github } from "lucide-react";
+import { ExternalLink, FileText, Github } from "lucide-react";
 import type { Project } from "../../data/projects";
 
 export const EASE = [0.16, 1, 0.3, 1] as const;
@@ -47,9 +47,19 @@ export const ProjectLinks = ({ project }: { project: Project }) => (
         href={project.links.github}
         target="_blank"
         rel="noopener noreferrer"
-        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-text text-background hover:opacity-90 transition-opacity font-medium text-sm"
+        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-text/25 text-primary-text hover:border-accent hover:text-accent transition-colors font-medium text-sm"
       >
         <Github size={16} /> Code
+      </a>
+    )}
+    {project.links.paper && (
+      <a
+        href={project.links.paper}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-text/25 text-primary-text hover:border-accent hover:text-accent transition-colors font-medium text-sm"
+      >
+        <FileText size={16} /> Paper
       </a>
     )}
     {project.links.demo && (

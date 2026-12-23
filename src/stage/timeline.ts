@@ -1,7 +1,7 @@
 // The page's story, as the stage sees it. Sections mark themselves with
 // data-chapter="…" in this order; the centrepiece takes one shape per chapter.
-export const CHAPTERS = ["hero", "about", "work", "skills", "credentials", "contact"] as const;
-export type ChapterId = (typeof CHAPTERS)[number];
+export const CHAPTERS = ["hero", "work", "about", "skills", "credentials", "contact"] as const;
+
 
 type Box = { top: number; height: number };
 
@@ -17,8 +17,7 @@ export type TimelineReading = {
   /** 0 → 5: whole numbers while a chapter fills the screen, fractions while
       the next one scrolls in (its top travelling from 90% to 10% of the screen). */
   chapter: number;
-  /** How far each chapter, or its data-progress="…" element (e.g. About's
-      pinned track), has scrolled through: 0 at its top, 1 at its end. */
+  /** How far each chapter, or its data-progress="…" element, has scrolled through: 0 at its top, 1 at its end. */
   progress: number[];
 };
 

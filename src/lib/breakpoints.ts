@@ -7,5 +7,3 @@ export const LG = 1024;
 
 /** Phone-sized windows: below md. */
 export const PHONE = `(max-width: ${MD - 1}px)`;
-/** The full, side-by-side layout: lg and up. */
-export const WIDE = `(min-width: ${LG}px)`;

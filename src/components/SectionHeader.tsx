@@ -1,8 +1,6 @@
 import React, { useRef } from "react";
 import { motion, useScroll, useTransform, type MotionValue } from "framer-motion";
 
-export const SECTION_COUNT = 5;
-
 interface SectionHeaderProps {
   /** Two-digit running number, e.g. "02". */
   index: string;
@@ -82,8 +80,7 @@ export const RevealLines = ({ title, progress, accentClassName = "text-accent" }
 
 export const plainTitle = (title: string) => title.replace(/\*/g, "").replace(/\n/g, " ");
 
-// Editorial section opener: "02 — Work" with a "( 02 / 06 )" counter, a very
-// large title whose letters rise into place as the section scrolls in, an
+// Editorial section opener: "01 — Work", a very large title whose letters rise into place as the section scrolls in, an
 // optional subtitle, and a hairline that draws itself underneath.
 const SectionHeader = ({ index, label, title, subtitle, children, className = "" }: SectionHeaderProps) => {
   const ref = useRef<HTMLElement>(null);
@@ -93,23 +90,19 @@ const SectionHeader = ({ index, label, title, subtitle, children, className = ""
   return (
     <header ref={ref} className={`w-full text-left ${className}`}>
       <motion.div
-        className="flex items-center justify-between gap-4 mb-6 text-xs font-medium uppercase tracking-[0.3em] text-primary-secondary"
+        className="mb-6 flex items-center gap-4 hud text-primary-secondary"
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-10%" }}
         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
       >
-        <span className="flex items-center gap-4">
-          <span className="text-accent tabular-nums">{index}</span>
-          <span className="h-px w-10 bg-primary-text/25" />
-          <span>{label}</span>
-        </span>
-        <span className="tabular-nums tracking-[0.22em] text-primary-tertiary">
-          ( {index} / {String(SECTION_COUNT).padStart(2, "0")} )
-        </span>
+        <span className="text-accent">{index}</span>
+        <span className="h-px w-10 bg-primary-text/25" />
+        <span>{label}</span>
       </motion.div>
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-8">
-        <div>
+        {/* data-stage-safe: the 3D swarm fades behind it (src/stage/scene.ts). */}
+        <div data-stage-safe>
           <h2
             aria-label={plainTitle(title)}
             className="text-[clamp(2.75rem,7vw,6.5rem)] font-bold leading-[0.92] tracking-[-0.045em] text-primary-text"

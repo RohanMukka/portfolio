@@ -156,12 +156,12 @@ const Hero = () => {
               I build <em className="font-serif italic font-normal tracking-normal text-accent">AI systems</em> that can prove they work.
             </p>
             <p className="mt-4 max-w-[560px] text-sm md:text-base text-primary-secondary leading-relaxed">
-              Retrieval that checks its own answers, models that can't ship under the bar, benchmarks audited for leaks
-              before they're trusted.
+              I took a fake-review dataset apart, threw out a date column that gave the answers away, and
+              measured what was left.
             </p>
           </div>
           {/* The four things a recruiter comes for, one click each. */}
-          <div className="flex flex-wrap md:justify-end gap-x-8 gap-y-2">
+          <div className="grid grid-cols-2 md:flex md:flex-wrap md:justify-end gap-x-8 gap-y-2">
             <TextLink href={RESUME_URL} download={RESUME_FILE} icon="down" label="Resume (downloads the PDF)">Resume</TextLink>
             <TextLink href={GITHUB_URL} external>GitHub</TextLink>
             <TextLink

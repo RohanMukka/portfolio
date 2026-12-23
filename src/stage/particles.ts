@@ -18,15 +18,15 @@ import {
 } from "three";
 import type { Theme } from "../lib/theme";
 import { NOISE, PALETTE } from "./glsl";
-import { placePositions, placeRotations, toWorld } from "./world";
+import { PLACE_COUNT, placePositions, placeRotations, toWorld } from "./world";
 import { LAYER_COUNT, NODE_COUNT, SAFE_ZONES, perChapter, type Frame, type Piece } from "./piece";
 
 // "Data becomes a system": tens of thousands of points that tell the page's
 // story one shape per chapter.
 //   0 hero      the name drawn in points, a stream of raw data behind it
-//   1 about     a faint haze far behind the words, drifting
-//   2 work      a network: one node per featured project, data flowing down
-//               the edges; the hovered project's node flares
+//   1 work      a network: one node per featured project, data flowing down
+//               the edges; the node of the project being read flares
+//   2 about     a faint haze far behind the words, drifting
 //   3 skills    a stack of layers (the rings) wired together by data buses
 //   4 creds     a crystal: an icosahedron of light around a warm core
 //   5 contact   a ring framing the closing line, with data spiralling in
@@ -42,12 +42,11 @@ const NODES = [
   [1.05, -0.25, -0.95],
   [-1.85, -0.85, -0.45],
   [0.25, -1.6, 0.55],
-  [1.9, -1.35, 0.05],
 ].map(([x, y, z]) => new Vector3(x, y, z));
 
 const EDGES = [
   [0, 1], [1, 2], [0, 3], [3, 4], [1, 4], [2, 4], [3, 5],
-  [5, 6], [3, 6], [4, 7], [6, 7], [2, 7], [0, 5],
+  [5, 6], [3, 6], [4, 6], [0, 5],
 ].map(([a, b]) => new Vector2(a, b));
 
 // How far the Skills stack tips toward the viewer (stack() and its labels).
@@ -59,9 +58,9 @@ const PALETTES = {
 };
 
 // How bright the points run in each chapter: down where big text sits on top.
-const DIM = { dark: [1, 0.85, 0.9, 0.55, 0.6, 1], light: [1.15, 1, 1, 0.6, 0.7, 1.15] };
+const DIM = { dark: [1, 0.9, 0.85, 0.7, 0.75, 1], light: [1.15, 1.5, 1, 0.8, 0.9, 1.15] };
 // Phones put the shapes behind the text itself, so they sit further back there.
-const PHONE_DIM = [1, 0.6, 0.5, 0.4, 0.45, 1];
+const PHONE_DIM = [1, 0.5, 0.6, 0.4, 0.45, 1];
 
 const vertexShader = /* glsl */ `
   #define SAFE_ZONES ${SAFE_ZONES}
@@ -83,18 +82,17 @@ const vertexShader = /* glsl */ `
   uniform float uDim;
   uniform vec2 uPointer;
   uniform float uPointerOn;
-  uniform vec3 uNodes[8];
-  uniform vec2 uEdges[13];
-  uniform float uNodeFocus[8];
+  uniform vec3 uNodes[${NODE_COUNT}];
+  uniform vec2 uEdges[${EDGES.length}];
+  uniform float uNodeFocus[${NODE_COUNT}];
   uniform float uFocusAmt;
   uniform mat3 uNetRot;
   uniform vec3 uNetCenter;
   uniform vec3 uRing;
-  uniform vec3 uPlaces[6];
-  uniform mat3 uPlaceRots[6];
+  uniform vec3 uPlaces[${PLACE_COUNT}];
+  uniform mat3 uPlaceRots[${PLACE_COUNT}];
   uniform float uChapter;
   uniform float uFocus;
-  uniform float uTour;
   uniform float uLayers[4];
   uniform float uPress;
   uniform float uLight;
@@ -187,20 +185,18 @@ const vertexShader = /* glsl */ `
     return o;
   }
 
-  // 2 · work: nodes and the edges between them, data flowing both ways.
+  // 1 · work: nodes and the edges between them, data flowing both ways.
   Shape network(vec4 s, vec4 t) {
     Shape o;
     if (s.w < 0.34) {
-      int k = int(floor(s.x * 8.0));
+      int k = int(floor(s.x * ${NODE_COUNT}.0));
       float f = uNodeFocus[k];
-      // Seen up close on the tour, a node flares far less, or it would
-      // swallow the frame.
-      o.pos = uNodes[k] + sphereDir(t.xy) * (0.22 + mix(0.32, 0.08, uTour) * f) * pow(s.y, 1.6);
-      o.glow = (0.5 + 0.6 * (1.0 - s.y)) * (1.0 - uFocusAmt * 0.45 * (1.0 - f)) + f * mix(0.7, 0.25, uTour);
+      o.pos = uNodes[k] + sphereDir(t.xy) * (0.22 + 0.32 * f) * pow(s.y, 1.6);
+      o.glow = (0.5 + 0.6 * (1.0 - s.y)) * (1.0 - uFocusAmt * 0.45 * (1.0 - f)) + f * 0.7;
       o.hue = mix(0.12 + t.z * 0.2, 1.0, f);
       o.size = 1.0 + f * 0.5;
     } else if (s.w < 0.88) {
-      vec2 e = uEdges[int(floor(s.x * 13.0))];
+      vec2 e = uEdges[int(floor(s.x * ${EDGES.length}.0))];
       vec3 a = uNodes[int(e.x)];
       vec3 b = uNodes[int(e.y)];
       float u = fract(s.y + uTime * 0.05 * (0.4 + s.z) * (t.w > 0.5 ? 1.0 : -1.0));
@@ -256,7 +252,7 @@ const vertexShader = /* glsl */ `
     return o;
   }
 
-  // 4 · credentials: a crystal (an icosahedron of light) around a warm
+  // 4 · creds: a crystal (an icosahedron of light) around a warm
   // core, turning slowly, with glints running along its edges.
   const float PHI = 1.618034;
   const vec3 ICO[12] = vec3[12](
@@ -323,7 +319,7 @@ const vertexShader = /* glsl */ `
     return o;
   }
 
-  // 1 · about: no shape at all. The points scatter into a faint, deep haze
+  // 2 · about: no shape at all. The points scatter into a faint, deep haze
   // far behind the text and drift slowly, so About reads as words over a
   // quiet sky. (It was a timeline, a line through five glowing stops; the
   // owner found it looked like a nerve.)
@@ -348,8 +344,8 @@ const vertexShader = /* glsl */ `
       if (uNameCount > 0.5 && s.w < 0.6) return nameShape(s, t);
       return stream(s, t);
     }
-    if (k < 1.5) return haze(s, t);
-    if (k < 2.5) return network(s, t);
+    if (k < 1.5) return network(s, t);
+    if (k < 2.5) return haze(s, t);
     if (k < 3.5) return stack(s, t);
     if (k < 4.5) return crystal(s, t);
     return ring(s, t);
@@ -373,10 +369,13 @@ const vertexShader = /* glsl */ `
       // world ahead is already there as you fly toward it. It gives way
       // where you are, since the swarm itself is there.
       gGhost = true;
-      float k = floor(aSeed2.y * 6.0);
+      float k = floor(aSeed2.y * ${PLACE_COUNT}.0);
       Shape g = formation(k, aSeed, aSeed2);
       pos = place(k, g.pos);
       glow = g.glow * 0.3 * smoothstep(0.35, 0.9, abs(uChapter - k)) * uIntro;
+      // Contact's ring only shows from Credentials on: seen small from Work it
+      // read as a stray circle beside the text.
+      if (k > 4.5) glow *= smoothstep(4.0, 4.6, uChapter);
       hue = g.hue;
       size = g.size;
     } else {
@@ -518,7 +517,6 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uPlaceRots: { value: placeRotations },
     uChapter: { value: 0 },
     uFocus: { value: 10 },
-    uTour: { value: 0 },
     uLayers: { value: [0, 0, 0, 0] },
     uPress: { value: 0 },
     uName: { value: new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType) as DataTexture },
@@ -583,18 +581,17 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     object: points,
     setTheme,
     update(f) {
-      const from = Math.min(5, Math.floor(f.chapter));
+      const from = Math.min(PLACE_COUNT - 1, Math.floor(f.chapter));
       uniforms.uTime.value = f.time;
       uniforms.uMobile.value = f.mobile ? 1 : 0;
       // Point size goes with the point budget (fewer, larger points on
       // phones), not with the layout.
       uniforms.uSize.value = opts.mobile ? 0.045 : 0.034;
       uniforms.uFrom.value = from;
-      uniforms.uTo.value = Math.min(5, from + 1);
+      uniforms.uTo.value = Math.min(PLACE_COUNT - 1, from + 1);
       uniforms.uMix.value = f.chapter - from;
       uniforms.uChapter.value = f.chapter;
       uniforms.uFocus.value = f.focusDist;
-      uniforms.uTour.value = f.tour;
       uniforms.uLayers.value = f.layers;
       uniforms.uPress.value = f.pointer.press;
       uniforms.uIntro.value = f.intro;
@@ -612,12 +609,14 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       f.safe.forEach((r, i) => uniforms.uSafe.value[i].set(r.x0, r.y0, r.x1, r.y1));
       uniforms.uSafeCount.value = f.safeCount;
       // Diving into a node, the camera flies through it: no dimming then.
-      uniforms.uSafeOn.value = 1 - f.dive;
+      // SafeFlow's text (Work's third) has a whole node behind it, bright
+      // enough to show through the usual fade, so there it goes entirely.
+      uniforms.uSafeOn.value = (1 - f.dive) * (1 + 0.136 * f.focus[2]);
       uniforms.uTravel.value = f.travel;
       placeNetwork(f);
       uniforms.uNetRot.value.copy(netRot);
       uniforms.uNetCenter.value.copy(netCenter);
-      NODES.forEach((n, i) => toWorld(2, nodeWorld[i].copy(n).applyMatrix3(netRot).add(netCenter)));
+      NODES.forEach((n, i) => toWorld(1, nodeWorld[i].copy(n).applyMatrix3(netRot).add(netCenter)));
     },
     nodes: () => nodeWorld,
     // The name's points as a float texture, 128 to a row, that nameShape()
@@ -637,8 +636,7 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       uniforms.uNameCount.value = name?.count ?? 0;
     },
     labels(f) {
-      // Tags sit on points in the world: each shape's own frame, carried to
-      // its place. The front of each Skills layer, placed as stack() places it.
+      // The front of each Skills layer, placed as stack() places it.
       layerPoints.forEach((p, k) => {
         const y = (1.5 - k) * 0.95;
         p.set(0, y * Math.cos(STACK_TILT) - 1.9 * Math.sin(STACK_TILT), y * Math.sin(STACK_TILT) + 1.9 * Math.cos(STACK_TILT));
@@ -646,9 +644,8 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       });
       const near = (chapter: number) => Math.max(0, 1 - Math.abs(f.chapter - chapter) * 2.2);
       return [
-        // The tour's captions take over from the tags while it runs, and
-        // they step aside while the camera dives into a node.
-        { set: "work", points: nodeWorld, visible: near(2) * (1 - f.tour) * (1 - f.dive) },
+        // Work's tags step aside while the camera dives into a node.
+        { set: "work", points: nodeWorld, visible: near(1) * (1 - f.dive) },
         { set: "skills", points: layerPoints, visible: near(3) },
       ];
     },

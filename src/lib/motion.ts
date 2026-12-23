@@ -5,8 +5,7 @@ import { useSyncExternalStore } from "react";
 // pointer, which the visitor drives), looping CSS animations hold still
 // (index.css, html[data-motion="paused"]) and clips don't play on their
 // own. Motion is on by default whatever the OS asks for (the owner's
-// choice: motion for everyone, with a way to stop it). index.html applies
-// a saved choice before the first paint.
+// choice). index.html applies a saved choice before the first paint.
 const KEY = "motion";
 
 const listeners = new Set<() => void>();

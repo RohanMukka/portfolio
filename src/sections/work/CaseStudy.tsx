@@ -4,33 +4,33 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { projects, FEATURED_TITLES } from "../../data/projects";
 import { caseStudies, caseStudyBySlug } from "../../data/caseStudies";
+import { casePath, onCaseStudyChange, slugFromAddress } from "../../lib/caseStudyPath";
 import { setPageScrollPaused } from "../../lib/smoothScroll";
 import { useModal } from "../../lib/useModal";
 import { NODE_COUNT } from "../../stage/piece";
 import { canDive, setCovered, setDive, setFocus, stageState } from "../../stage/store";
 import ProjectVisual, { factFor } from "./ProjectVisual";
 import InUse from "./InUse";
+import AnswerCheck from "./try/AnswerCheck";
+import Reroute from "./try/Reroute";
 import ThemeButton from "../../components/ThemeButton";
 import { EASE, Label, pad, ProjectLinks, Rise } from "./shared";
 
-// Case studies open over the page at #/work/<slug>, so they can be linked to
-// and the back button closes them. A hash needs no server rewrites.
-const HASH = /^#\/work\/([\w-]+)$/;
-const slugFromHash = () => HASH.exec(window.location.hash)?.[1] ?? null;
+// The page's order, then the case studies it doesn't show (their links still work).
+const ORDER = [...new Set([...FEATURED_TITLES, ...Object.keys(caseStudies)])].filter((t) => caseStudies[t]);
 
-// Featured order, limited to projects that have a case study.
-const ORDER = FEATURED_TITLES.filter((t) => caseStudies[t]);
+const HOME_TITLE = "Rohan Mukka · AI/ML Engineer";
 
 export const hasCaseStudy = (title: string) => title in caseStudies;
-export const openCaseStudy = (title: string) => {
-  window.location.hash = `/work/${caseStudies[title].slug}`;
-};
 
 // Case studies with results a visitor can work through, each in its own
 // chunk that loads only when its page opens.
 const PROOF: Record<string, React.LazyExoticComponent<React.FC>> = {
   reviewguard: lazy(() => import("./proof/ReviewGuardProof")),
 };
+
+// A piece of the project that runs on the page, the same as in Work.
+const TRY: Record<string, React.FC> = { nexusrag: AnswerCheck, safeflow: Reroute };
 
 // Lets the 3D stage draw again and pulls the camera back out of its node,
 // which stops glowing.
@@ -40,8 +40,10 @@ const surface = () => {
   setCovered(false);
 };
 
+// Case studies open over the page at their own address (lib/caseStudyPath.ts),
+// so they can be linked to and the back button closes them.
 const CaseStudy = () => {
-  const [slug, setSlug] = useState(slugFromHash);
+  const [slug, setSlug] = useState(slugFromAddress);
   // Opened from around Work, the camera dives into the project's node first
   // and the page opens out of its glow; otherwise it opens straight away.
   const [dives, setDives] = useState(false);
@@ -50,8 +52,8 @@ const CaseStudy = () => {
   const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onHash = () => {
-      const next = slugFromHash();
+    const onChange = () => {
+      const next = slugFromAddress();
       if (next) {
         openedHere.current = true;
         if (!showing.current) {
@@ -71,9 +73,9 @@ const CaseStudy = () => {
       setSlug(next);
       scroller.current?.scrollTo({ top: 0 });
     };
-    window.addEventListener("hashchange", onHash);
+    const off = onCaseStudyChange(onChange);
     return () => {
-      window.removeEventListener("hashchange", onHash);
+      off();
       surface();
     };
   }, []);
@@ -86,11 +88,18 @@ const CaseStudy = () => {
     return () => setPageScrollPaused(false);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!found) return;
+    document.title = `${found.title} · Rohan Mukka`;
+    return () => {
+      document.title = HOME_TITLE;
+    };
+  }, [found?.title]);
+
   // Moving between case studies replaces the entry, so Back still returns to the page.
   const goTo = (title: string) => {
-    const next = caseStudies[title].slug;
-    history.replaceState(null, "", `#/work/${next}`);
-    setSlug(next);
+    history.replaceState(null, "", casePath(title) + location.search);
+    setSlug(caseStudies[title].slug);
     scroller.current?.scrollTo({ top: 0 });
   };
 
@@ -99,8 +108,8 @@ const CaseStudy = () => {
       openedHere.current = false;
       history.back();
     } else {
-      // Arrived from a shared link: drop the hash without leaving the site.
-      history.replaceState(null, "", window.location.pathname + window.location.search + "#projects");
+      // Arrived from a shared link: show the page without leaving the site.
+      history.replaceState(null, "", `/${location.search}#projects`);
       surface();
       showing.current = false;
       setSlug(null);
@@ -115,6 +124,7 @@ const CaseStudy = () => {
 
   const project = found && projects.find((p) => p.title === found.title);
   const Proof = found ? PROOF[found.study.slug] : undefined;
+  const Try = found ? TRY[found.study.slug] : undefined;
   const at = found ? ORDER.indexOf(found.title) : -1;
   const nextTitle = ORDER[(at + 1) % ORDER.length];
 
@@ -144,8 +154,8 @@ const CaseStudy = () => {
             }
           }}
         >
-          <div className="sticky top-0 z-10 bg-background/85 backdrop-blur-xl border-b border-primary-text/10">
-            <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
+          <div className="sticky top-0 z-10 bg-background border-b border-primary-text/10">
+            <div className="max-w-[120rem] mx-auto px-6 md:px-14 h-16 flex items-center justify-between gap-4">
               <button
                 onClick={close}
                 className="flex items-center gap-2 text-sm font-semibold text-primary-text hover:text-accent transition-colors"
@@ -162,7 +172,7 @@ const CaseStudy = () => {
             </div>
           </div>
 
-          <article key={project.title} className="max-w-6xl mx-auto px-6">
+          <article key={project.title} className="max-w-[120rem] mx-auto px-6 md:px-14">
             <header className="pt-16 md:pt-24 pb-16 md:pb-24">
               <Rise>
                 <Label>
@@ -187,7 +197,7 @@ const CaseStudy = () => {
                 <Rise delay={0.2} className="flex flex-col gap-8">
                   <div>
                     <p className="mb-3 text-xs font-bold uppercase tracking-[0.25em] text-primary-secondary">Stack</p>
-                    <ul className="flex flex-col gap-1.5 text-sm font-semibold text-primary-text">
+                    <ul className="flex flex-wrap md:flex-col gap-x-5 gap-y-1.5 text-sm font-semibold text-primary-text">
                       {found.study.stack.map((s) => (
                         <li key={s}>{s}</li>
                       ))}
@@ -203,7 +213,7 @@ const CaseStudy = () => {
                 <Rise
                   key={n.label}
                   delay={i * 0.08}
-                  className={`py-10 md:py-14 md:px-8 md:first:pl-0 ${i > 0 ? "border-t md:border-t-0 md:border-l border-primary-text/10" : ""}`}
+                  className={`py-7 md:py-14 md:px-8 md:first:pl-0 ${i > 0 ? "border-t md:border-t-0 md:border-l border-primary-text/10" : ""}`}
                 >
                   <p className="font-display font-bold text-5xl md:text-6xl tracking-[-0.04em] text-primary-text tabular-nums">{n.value}</p>
                   <p className="mt-3 max-w-[18rem] text-sm text-primary-secondary">{n.label}</p>
@@ -211,10 +221,51 @@ const CaseStudy = () => {
               ))}
             </section>
 
+            {found.study.paper && (
+              <section className="pt-20 md:pt-32">
+                <Rise>
+                  <Label>The paper</Label>
+                </Rise>
+                <Rise delay={0.05}>
+                  <h2 className="max-w-4xl font-display font-bold text-2xl md:text-4xl tracking-[-0.03em] leading-tight text-primary-text">
+                    {found.study.paper.title}
+                  </h2>
+                  <p className="mt-5 text-base md:text-lg text-primary-text">{found.study.paper.authors}</p>
+                  <p className="mt-2 max-w-2xl text-base text-primary-secondary leading-relaxed">{found.study.paper.check}</p>
+                  <ul className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
+                    {found.study.paper.links.map((l) => (
+                      <li key={l.label}>
+                        <a
+                          href={l.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group inline-flex items-center gap-2 py-1 text-sm font-semibold text-primary-text underline decoration-accent underline-offset-4 hover:text-accent transition-colors"
+                        >
+                          {l.label}
+                          <ArrowUpRight size={16} className="transition-transform duration-300 group-hover:rotate-45" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </Rise>
+              </section>
+            )}
+
             {Proof && (
               <Suspense fallback={<div className="min-h-[60rem]" />}>
                 <Proof />
               </Suspense>
+            )}
+
+            {Try && (
+              <section className="pt-20 md:pt-32">
+                <Rise>
+                  <Label>Try it</Label>
+                </Rise>
+                <Rise delay={0.05} className="max-w-2xl">
+                  <Try />
+                </Rise>
+              </section>
             )}
 
             {project.media && (
@@ -231,7 +282,7 @@ const CaseStudy = () => {
                 <Label>Architecture</Label>
               </Rise>
               <Rise delay={0.05}>
-                <div className="max-w-4xl aspect-[4/3] rounded-3xl overflow-hidden border border-primary-text/10">
+                <div className="max-w-4xl rounded-3xl overflow-hidden border border-primary-text/10">
                   <ProjectVisual project={project} architecture />
                 </div>
                 <p className="mt-5 text-sm font-semibold text-primary-secondary">{factFor(project)}</p>
@@ -263,7 +314,7 @@ const CaseStudy = () => {
             onClick={() => goTo(nextTitle)}
             className="group block w-full border-t border-primary-text/10 text-left"
           >
-            <div className="max-w-6xl mx-auto px-6 py-20 md:py-28 flex items-end justify-between gap-6">
+            <div className="max-w-[120rem] mx-auto px-6 md:px-14 py-20 md:py-28 flex items-end justify-between gap-6">
               <div className="min-w-0">
                 <p className="mb-4 text-xs font-bold uppercase tracking-[0.3em] text-primary-secondary">Next project</p>
                 <p className="font-display font-bold text-[clamp(2.5rem,8vw,6rem)] tracking-[-0.05em] leading-[0.95] text-primary-text group-hover:text-accent transition-colors">

@@ -1,5 +1,5 @@
 import { Redis } from "@upstash/redis";
-import { dayOf, record } from "./_telemetry";
+import { dayOf, record } from "./_telemetry.js";
 
 /**
  * One visit's numbers, sent by the page as it closes (src/lib/telemetry.ts):

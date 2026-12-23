@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { useScroll, useTransform } from 'framer-motion';
+import LiteStill from '../components/LiteStill';
 import SectionHeader from '../components/SectionHeader';
 import Sentence, { SkillGroups, paintedAt } from './skills/Sentence';
 import { stageState } from '../stage/store';
@@ -19,24 +20,25 @@ const Skills = () => {
   const paint = useTransform(scrollYProgress, PAINT, [0, 1]);
 
   return (
-    <section id="skills" data-chapter="skills" className="relative pt-32">
-      <div className="max-w-6xl mx-auto px-6">
+    <section id="skills" data-chapter="skills" className="relative pt-20 md:pt-24">
+      <div className="max-w-6xl mx-auto w-full px-6">
         <SectionHeader index="03" label="Skills" title={"What I\n*build with*"} />
       </div>
 
       {/* The sentence holds still while it paints; the stack beside it
           builds a layer each time a layer's tool lights up. */}
-      <div ref={sceneRef} data-progress="skills" className="relative h-[260vh]">
+      <div ref={sceneRef} data-progress="skills" className="relative h-[190vh]">
         <div className="sticky top-0 h-[100dvh] flex items-center">
-          <div className="max-w-6xl mx-auto w-full px-6">
+          <div className="max-w-6xl mx-auto w-full px-6 flex items-center justify-between">
             <div className="lg:w-[62%]">
               <Sentence progress={paint} />
             </div>
+            <LiteStill shape="rings" className="hidden lg:block w-[34%]" />
           </div>
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-6 pb-32">
+      <div className="max-w-6xl mx-auto w-full px-6 pb-16">
         <div className="lg:w-[62%]">
           <SkillGroups />
         </div>

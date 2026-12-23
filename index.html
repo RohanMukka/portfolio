@@ -3,33 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script>
-      // No graphics card: open the classic site (the page without the 3D
-      // stage, public/classic/, built from `main` by `npm run classic`)
-      // before this one starts loading. The same test as src/lib/rendering.ts.
-      // `?full` or `?lite` keeps this page for the tab's visit; search
-      // engines and Lighthouse stay here too.
-      (function () {
-        try {
-          var query = new URLSearchParams(location.search);
-          if (query.has("full")) sessionStorage.setItem("render-mode", "full");
-          if (query.has("lite")) sessionStorage.setItem("render-mode", "lite");
-          if (location.pathname.indexOf("/classic") === 0 || sessionStorage.getItem("render-mode") || /bot|crawl|spider|slurp|Lighthouse/i.test(navigator.userAgent)) return;
-          var gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
-          var slow = !gl;
-          if (gl) {
-            var info = gl.getExtension("WEBGL_debug_renderer_info");
-            slow = !!info && /SwiftShader|Basic Render|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
-            var lose = gl.getExtension("WEBGL_lose_context");
-            if (lose) lose.loseContext();
-          }
-          if (slow) location.replace("/classic/" + location.hash);
-        } catch (e) {}
-      })();
-    </script>
     <title>Rohan Mukka · AI/ML Engineer</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="description" content="Rohan Mukka, AI/ML engineer: retrieval that checks its own answers, MLOps with quality gates and drift retraining, and multi-agent systems that trace their own decisions." />
+    <meta name="description" content="Rohan Mukka, AI/ML engineer: fake-review data audited for leaks, retrieval over your own documents, MLOps with quality gates and drift retraining, and multi-agent systems that trace their own decisions." />
     <meta name="theme-color" content="#0a0a0d" />
     <link rel="canonical" href="https://portfolio-rohan03.vercel.app/" />
     <meta property="og:type" content="website" />
@@ -112,9 +88,9 @@
               <div data-hero-copy class="relative z-[25] px-6 md:px-14 pb-10 md:pb-14 flex flex-col md:flex-row md:items-end justify-between gap-6">
                 <div class="max-w-[640px]">
                   <p class="font-display font-semibold text-primary-text text-[clamp(1.5rem,2.4vw,2.25rem)] leading-[1.05] tracking-[-0.035em]">I build <em class="font-serif italic font-normal tracking-normal text-accent">AI systems</em> that can prove they work.</p>
-                  <p class="mt-4 max-w-[560px] text-sm md:text-base text-primary-secondary leading-relaxed">Retrieval that checks its own answers, models that can't ship under the bar, benchmarks audited for leaks before they're trusted.</p>
+                  <p class="mt-4 max-w-[560px] text-sm md:text-base text-primary-secondary leading-relaxed">I took a fake-review dataset apart, threw out a date column that gave the answers away, and measured what was left.</p>
                 </div>
-                <div class="flex flex-wrap md:justify-end gap-x-8 gap-y-2">
+                <div class="grid grid-cols-2 md:flex md:flex-wrap md:justify-end gap-x-8 gap-y-2">
                   <a href="/Rohan_Mukka_Resume.pdf" download="Rohan_Mukka_Resume.pdf" class="group inline-flex items-center gap-2 py-2 text-xs md:text-sm font-medium uppercase tracking-[0.22em] text-primary-text"><span class="relative">Resume<span class="absolute left-0 -bottom-1 h-px w-full bg-primary-text"></span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a>
                   <a href="https://github.com/rohanmukka" target="_blank" rel="noopener noreferrer" class="group inline-flex items-center gap-2 py-2 text-xs md:text-sm font-medium uppercase tracking-[0.22em] text-primary-text"><span class="relative">GitHub<span class="absolute left-0 -bottom-1 h-px w-full bg-primary-text"></span></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
                   <a href="mailto:rohanmukka07@gmail.com" class="group inline-flex items-center gap-2 py-2 text-xs md:text-sm font-medium uppercase tracking-[0.22em] text-primary-text"><span class="relative">Email<span class="absolute left-0 -bottom-1 h-px w-full bg-primary-text"></span></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></a>

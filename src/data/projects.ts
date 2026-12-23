@@ -16,7 +16,7 @@ export interface Project {
   description: string;
   tags: string[];
   category: 'Web' | 'ML' | 'Research' | 'System' | 'Blockchain';
-  links: { github?: string; demo?: string };
+  links: { github?: string; demo?: string; paper?: string };
   media?: ProjectMedia;
   color: string;
 }
@@ -43,7 +43,7 @@ export const projects: Project[] = [
   {
     title: 'Diagnostic AI',
     tagline: 'Rules First, Learning After',
-    description: 'Medical diagnosis that tries OWL ontology and SWRL rules first and falls back to a decision-tree classifier when they are inconclusive: 25% more accurate than either alone.',
+    description: 'Medical diagnosis that tries OWL ontology and SWRL rules first and falls back to a decision-tree classifier when they are inconclusive.',
     tags: ['Python', 'OWL', 'SWRL', 'scikit-learn'],
     category: 'Research',
     links: { github: 'https://github.com/RohanMukka/A-Robust-Diagnostic-System-Leveraging-Explicit-Domain-Knowledge-and-Learned-Data-Patterns' },
@@ -83,18 +83,9 @@ export const projects: Project[] = [
     color: '#f7df1e'
   },
   {
-    title: 'Portfolio',
-    tagline: 'Modern Web Identity',
-    description: 'A personal portfolio website showcasing work and projects. Built with TypeScript for type-safe development and modern web technologies.',
-    tags: ['TypeScript', 'Vercel', 'Responsive'],
-    category: 'Web',
-    links: { github: 'https://github.com/RohanMukka/portfolio', demo: 'https://portfolio-rohan03.vercel.app/' },
-    color: '#3178c6'
-  },
-  {
     title: 'Emotion Recognition',
     tagline: 'Four Emotions from EEG',
-    description: 'Classifies four emotions from EEG (GAMEEMO: 28 subjects, 14 channels at 128 Hz) by fusing a random forest on band power with a CNN on the raw signal: about 90% accurate.',
+    description: 'Classifies four emotions from EEG (GAMEEMO: 28 subjects, 14 channels at 128 Hz) by fusing a random forest on band power with a CNN on the raw signal: about 90% on a random split. Testing it on people it has never seen is next.',
     tags: ['Python', 'CNN', 'Random Forest', 'MNE'],
     category: 'Research',
     links: { github: 'https://github.com/RohanMukka/Multiclass-Emotion-Recognition-from-EEG-Signals' },
@@ -130,10 +121,10 @@ export const projects: Project[] = [
   {
     title: 'ReviewGuard',
     tagline: 'Fake Review Detection, Audited',
-    description: 'A two-branch fake review detector for YelpCHI, and an audit of the benchmark: a timestamp alone scored 0.965 AUC, so dates were dropped and models were scored on businesses they never saw.',
+    description: 'A two-branch fake review detector, and an audit of my copy of the YelpCHI data: its date column alone scored 0.965 AUC and turned out to be ID numbers, so dates were dropped and models were scored on businesses they never saw.',
     tags: ['Python', 'PyTorch', 'GNN'],
     category: 'Research',
-    links: { github: 'https://github.com/RohanMukka/Combining-Transformer-Semantics-and-Reviewer-Behavior-for-Fake-Review-Detection-on-Yelp' },
+    links: { github: 'https://github.com/RohanMukka/ReviewGuard', paper: 'https://github.com/RohanMukka/ReviewGuard/blob/main/paper/main.pdf' },
     color: '#c0392b'
   },
   {
@@ -171,18 +162,9 @@ export const projects: Project[] = [
     color: '#2980b9'
   },
   {
-    title: 'Multi-Agent Course Builder',
-    tagline: 'Autonomous AI Orchestration',
-    description: 'A distributed multi-agent system built with Google’s ADK and A2A protocol. Orchestrates AI microservices to autonomously research and generate courses.',
-    tags: ['Python', 'Agents', 'Microservices'],
-    category: 'ML',
-    links: { github: 'https://github.com/RohanMukka/multi-agent-course-builder' },
-    color: '#e74c3c'
-  },
-  {
     title: 'NexusRAG',
-    tagline: 'Production-grade RAG',
-    description: 'A RAG system with multi-source ingestion, hybrid retrieval (dense + BM25, fused with RRF), streaming chat, RAGAS-style evaluation and per-claim hallucination detection.',
+    tagline: 'Answers from Your Documents',
+    description: "A RAG system with multi-source ingestion, hybrid retrieval (dense + BM25, fused with RRF), streaming chat, RAGAS-style evaluation and a check that compares each claim's words with its sources.",
     tags: ['LLM', 'ChromaDB', 'Next.js'],
     category: 'ML',
     links: { github: 'https://github.com/RohanMukka/NexusRAG' },
@@ -191,7 +173,7 @@ export const projects: Project[] = [
   {
     title: 'SafeFlow',
     tagline: 'Agents for Crowd Safety',
-    description: 'Five Google ADK agents on Gemini reroute stadium crowds, dispatch stewards and broadcast alerts, checking their own past traces in Arize Phoenix first and waiting for human approval.',
+    description: 'Five Google ADK agents on Gemini reroute stadium crowds, dispatch stewards and broadcast alerts, checking their own past traces in Arize Phoenix first. A built-in safety rule refuses to send crowds to a gate that is VIP-only or under maintenance.',
     tags: ['Google ADK', 'Gemini', 'FastAPI', 'OpenTelemetry'],
     category: 'ML',
     links: { github: 'https://github.com/RohanMukka/SafeFlow' },
@@ -200,7 +182,7 @@ export const projects: Project[] = [
   {
     title: 'StreamSense',
     tagline: 'Real-Time Event Analytics',
-    description: 'A Kafka pipeline that ingests 5,000+ synthetic clickstream events a second, aggregates them in rolling windows into Redis and PostgreSQL, and survives a consumer crash.',
+    description: 'A Kafka pipeline built for a target of 5,000 synthetic clickstream events a second. It aggregates them in rolling windows into Redis and PostgreSQL, and survives a consumer crash.',
     tags: ['Kafka', 'Redis', 'Python'],
     category: 'System',
     links: { github: 'https://github.com/RohanMukka/StreamSense' },
@@ -208,28 +190,16 @@ export const projects: Project[] = [
   }
 ];
 
-// Shown first (and alone, until "Show all") in the Work section. ReviewGuard
-// leads, since auditing its own benchmark is the strongest story here;
-// Course Builder is last because its demo is gone.
+// The page's seven projects, one per node of the 3D network, in page order.
+// The first LEAD_COUNT get a block each, the rest a line. ReviewGuard leads,
+// since auditing its own data is the strongest story here.
+export const LEAD_COUNT = 3;
 export const FEATURED_TITLES = [
   "ReviewGuard",
   "NexusRAG",
-  "MLFlowForge",
   "SafeFlow",
+  "MLFlowForge",
   "EduLens AI",
-  "StreamSense",
+  "Polarization Detection",
   "JobForge",
-  "Multi-Agent Course Builder",
 ];
-
-export const CATEGORIES = ["All", "Web", "ML", "Research", "System", "Blockchain"] as const;
-export type Category = (typeof CATEGORIES)[number];
-
-// Featured projects first, in FEATURED_TITLES order, then the rest.
-export const orderedProjects = (list: Project[]) => {
-  const rank = (p: Project) => {
-    const i = FEATURED_TITLES.indexOf(p.title);
-    return i === -1 ? FEATURED_TITLES.length : i;
-  };
-  return [...list].sort((a, b) => rank(a) - rank(b));
-};

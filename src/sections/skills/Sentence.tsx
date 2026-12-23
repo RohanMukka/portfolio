@@ -63,7 +63,7 @@ const Word = ({ unit, index, total, progress }: { unit: Unit; index: number; tot
 // full colour as `progress` runs 0 → 1; hovering a technology shows its logo.
 // Screen readers get the plain sentence instead of the painted words.
 const Sentence = ({ progress }: { progress: MotionValue<number> }) => (
-  <p data-stage-safe className="font-display font-semibold text-[clamp(1.6rem,3vw,3rem)] leading-[1.18] tracking-[-0.03em] text-primary-text">
+  <p data-stage-safe className="font-display font-semibold text-[clamp(1.6rem,min(2.9vw,5.6vh),3.25rem)] leading-[1.18] tracking-[-0.03em] text-primary-text">
     <span className="sr-only">{PLAIN}</span>
     {UNITS.map((u, i) => (
       <React.Fragment key={i}>

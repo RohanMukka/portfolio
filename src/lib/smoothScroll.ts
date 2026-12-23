@@ -1,13 +1,14 @@
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
+import { motionPaused, onMotionPaused } from "./motion";
 
 let lenis: Lenis | null = null;
 let kick = () => {};
 
 // Page-wide eased, inertial scrolling. The window still scrolls natively
 // underneath, so framer-motion's useScroll and scroll listeners keep working.
-// Runs for everyone, including visitors whose OS asks for reduced motion
-// (owner's decision; Lenis would otherwise switch itself off for them).
+// Off while motion is paused (lib/motion.ts); Lenis mustn't follow the OS's
+// reduced-motion setting by itself.
 //
 // Lenis's own loop (autoRaf) asks for an animation frame forever, even with
 // the page at rest; this one runs only while a smooth scroll is under way,
@@ -17,6 +18,11 @@ export const startSmoothScroll = () => {
 
   const instance = new Lenis({ lerp: 0.09, wheelMultiplier: 1, autoRaf: false, respectReducedMotion: false });
   lenis = instance;
+  const followMotion = () => {
+    instance.options.smoothWheel = !motionPaused();
+  };
+  followMotion();
+  const offMotion = onMotionPaused(followMotion);
 
   let frame = 0;
   const tick = (time: number) => {
@@ -43,7 +49,12 @@ export const startSmoothScroll = () => {
     const target = hash === "#" ? 0 : document.getElementById(decodeURIComponent(hash.slice(1)));
     if (target === null) return;
     event.preventDefault();
-    instance.scrollTo(target);
+    instance.scrollTo(target, { immediate: motionPaused() });
+    if (target instanceof HTMLElement) {
+      // The keyboard goes on from there too, as it would without this handler.
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    }
     kick();
     history.replaceState(null, "", hash === "#" ? location.pathname + location.search : hash);
   };
@@ -52,6 +63,7 @@ export const startSmoothScroll = () => {
   return () => {
     document.removeEventListener("click", onClick);
     offVirtualScroll();
+    offMotion();
     cancelAnimationFrame(frame);
     kick = () => {};
     instance.destroy();

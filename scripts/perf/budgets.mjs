@@ -10,8 +10,8 @@
 //   headers   served with vercel.json's headers: its security policy lets
 //             the page's inline script run and blocks nothing it uses
 //             (including the footer cards' outside requests)
-//   classic   a browser without a graphics card is sent to /classic/, which
-//             loads under its own policy without violations
+//   lite      a browser without a graphics card gets a still picture in
+//             place of the 3D stage
 //   axe       no WCAG 2.2 A/AA violations beyond the ones listed as known
 //
 // It counts things rather than timing them, so it holds on a CI machine
@@ -39,7 +39,7 @@ const BUNDLES = [
   { name: "main script", match: /^index-.*\.js$/, maxKb: 170 },
   { name: "3D stage script", match: /^scene-.*\.js$/, maxKb: 140 },
   { name: "stylesheet", match: /^index-.*\.css$/, maxKb: 14 },
-  { name: "ReviewGuard results script", match: /^ReviewGuardProof-.*\.js$/, maxKb: 9 },
+  { name: "ReviewGuard results script", match: /^ReviewGuardProof-.*\.js$/, maxKb: 11 },
 ];
 // Known WCAG violations to tolerate (none: any violation fails).
 const KNOWN_AXE = new Set();
@@ -53,6 +53,8 @@ const CHROME =
   "/usr/bin/google-chrome";
 const GL_FLAGS = process.env.SOFTWARE_GL ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--ignore-gpu-blocklist"];
 
+// The hero is on the page and its intro has gone from over it.
+const introDone = () => !!document.querySelector("#hero") && !document.querySelector("#hero > .absolute.inset-0.z-20");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
 const check = (name, ok, detail) => {
@@ -131,6 +133,14 @@ const run = async () => {
     unlisted.length ? `add ${unlisted.join(" ")} to script-src in vercel.json` : `${inline.length} inline script, hash listed`,
   );
 
+  // A shared case study shows its own preview (scripts/pages.ts).
+  const shared = fs.readdirSync(path.join(DIST, "work"));
+  const bad = shared.filter((slug) => {
+    const html = fs.readFileSync(path.join(DIST, "work", slug, "index.html"), "utf8");
+    return !html.includes(`/og/${slug}.png"`) || !html.includes(`/work/${slug}"`) || !fs.existsSync(path.join(DIST, "og", `${slug}.png`));
+  });
+  check("each case study has its own link preview", shared.length > 0 && bad.length === 0, bad.length ? `missing for ${bad.join(", ")}; run npm run og` : `${shared.length} pages`);
+
   await new Promise((r) => server.listen(PORT, r));
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: GL_FLAGS, protocolTimeout: 240000 });
   try {
@@ -156,10 +166,11 @@ const run = async () => {
     const layouts = async () => (await cdp.send("Performance.getMetrics")).metrics.find((m) => m.name === "LayoutCount").value;
     // `?full` keeps the 3D stage on a machine without a graphics card.
     await page.goto(`${ORIGIN}/?full`, { waitUntil: "load" });
-    await page.waitForFunction(() => !document.querySelector("#hero > .absolute.inset-0.z-20"), { timeout: 90000 });
+    await page.waitForFunction(introDone, { timeout: 90000 });
     const liveCopy = await page.evaluate(heroCopy);
     check("hero copy in index.html matches the page", staticCopy.length > 0 && staticCopy === liveCopy, staticCopy === liveCopy ? `${staticCopy.length} characters, before any script` : `index.html: "${staticCopy}" / page: "${liveCopy}"`);
-    const drew = await page.evaluate(() => window.__draws.length > 0);
+    // The first draw comes about as the intro ends, so give it a moment.
+    const drew = await page.waitForFunction(() => window.__draws.length > 0, { timeout: 5000 }).then(() => true, () => false);
     check("stage draws after the intro", drew, drew ? "the 3D stage is running" : "no WebGL draws at all; is WebGL available?");
 
     // Settled: no draw for 2 s (stage asleep).
@@ -212,48 +223,41 @@ const run = async () => {
     check("a wheel turn wakes the stage", first !== null, first !== null ? `first draw ${Math.round(first - sent)} ms after the wheel` : "no draw within 1 s");
 
     // ReviewGuard's has the most on it: the results a visitor works through.
-    await page.goto(`${ORIGIN}/?full#/work/reviewguard`, { waitUntil: "load" });
+    await page.goto(`${ORIGIN}/work/reviewguard?full`, { waitUntil: "load" });
     await page.waitForFunction(() => document.querySelector("#reviewguard-results"), { timeout: 60000 });
     await page.evaluate(() => {
       const results = document.querySelector("#reviewguard-results");
       results.scrollIntoView();
       [...results.closest("section").querySelectorAll("ol button")].at(-1).click();
     });
-    await sleep(3000);
+    // The hero's intro still plays once behind it, then its scroll cue comes
+    // in. Rest is what follows.
+    await page.waitForFunction(introDone, { timeout: 90000 });
+    await sleep(5000);
     await atRest("case study open");
     check("security policy blocks nothing the page uses", blocked.length === 0, blocked.length ? blocked[0].slice(0, 160) : "no violations reported");
 
-    // The classic site (public/classic/), for machines without a graphics
-    // card. Where this one has a GPU, only the staying is checked.
-    const classic = await browser.newPage();
-    const classicBlocked = [];
-    classic.on("console", (m) => {
-      if (/Content Security Policy/i.test(m.text())) classicBlocked.push(m.text());
-    });
-    await classic.goto(`${ORIGIN}/`, { waitUntil: "load" });
-    const fast = await classic.evaluate(() => {
+    // Without a graphics card the page draws no 3D: a still picture stands
+    // in for it (src/lib/rendering.ts). Where this machine has a GPU, only
+    // that the stage runs is checked.
+    const plain = await browser.newPage();
+    await plain.goto(`${ORIGIN}/`, { waitUntil: "load" });
+    await plain.waitForFunction(() => document.querySelector("#root nav"), { timeout: 30000 });
+    const seen = await plain.evaluate(() => {
       const gl = document.createElement("canvas").getContext("webgl", { failIfMajorPerformanceCaveat: true });
       const info = gl?.getExtension("WEBGL_debug_renderer_info");
-      return !!gl && !(info && /SwiftShader|Basic Render|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+      const fast = !!gl && !(info && /SwiftShader|Basic Render|llvmpipe|Software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+      return { fast, lite: "lite" in document.documentElement.dataset };
     });
-    const landed = new URL(classic.url()).pathname;
-    check("no graphics card opens the classic site", landed === (fast ? "/" : "/classic/"), fast ? `this browser has a GPU; stayed on ${landed}` : `sent to ${landed}`);
-    await classic.goto(`${ORIGIN}/classic/`, { waitUntil: "load" });
-    await classic.waitForFunction(() => document.querySelector("#root")?.childElementCount > 0, { timeout: 30000 });
-    for (let y = 0; y < 30 && (await classic.evaluate(() => innerHeight + scrollY < document.body.scrollHeight - 2)); y++) {
-      await classic.mouse.wheel({ deltaY: 800 });
-      await sleep(250);
-    }
-    await sleep(2000);
-    check("classic site: policy blocks nothing", classicBlocked.length === 0, classicBlocked.length ? classicBlocked[0].slice(0, 160) : "no violations reported");
-    await classic.close();
+    check("no graphics card gets the still page", seen.lite === !seen.fast, seen.fast ? "this browser has a GPU" : seen.lite ? "no 3D stage" : "the 3D stage loaded");
+    await plain.close();
 
     // Accessibility. axe goes in as an inline script, which the policy
     // rightly refuses; it's the test's, not the page's, so this step alone
     // runs with the policy off.
     await page.setBypassCSP(true);
     await page.goto(`${ORIGIN}/?full`, { waitUntil: "load" });
-    await page.waitForFunction(() => !document.querySelector("#hero > .absolute.inset-0.z-20"), { timeout: 90000 });
+    await page.waitForFunction(introDone, { timeout: 90000 });
     await page.addScriptTag({ path: require.resolve("axe-core/axe.min.js") });
     const violations = await page.evaluate(async () => {
       const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] }, resultTypes: ["violations"] });

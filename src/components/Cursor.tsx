@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
-import { useMediaQuery } from "../lib/useMediaQuery";
+import { useMedia } from "../lib/useMedia";
 import { stageState } from "../stage/store";
 
 type Mode = "default" | "link" | "label" | "text";
@@ -25,7 +25,7 @@ const read = (target: EventTarget | null): { mode: Mode; label: string; hint: st
 // until the pointer first moves (so it never sits stranded in a corner)
 // and whenever the pointer leaves the window; touch screens never see it.
 const Cursor = () => {
-  const fine = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const fine = useMedia("(hover: hover) and (pointer: fine)");
   const x = useMotionValue(-100);
   const y = useMotionValue(-100);
   const rx = useSpring(x, { stiffness: 380, damping: 32, mass: 0.6 });

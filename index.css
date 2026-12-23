@@ -1,7 +1,4 @@
 @import "tailwindcss";
-/* The classic site (public/classic/) is built on its own; its bundle
-   isn't this page's source, so its class names stay out of this CSS. */
-@source not "./public/classic";
 
 /* The site's fonts, served from public/fonts (Latin subsets from Google
    Fonts, SIL Open Font License): one variable file per family covers every
@@ -118,6 +115,8 @@
   :root {
     /* Warm paper with the owner's royal-blue type and one orange accent */
     --bg-primary: #f4f1ea;
+    --dot-genuine: #1d3fbf;
+    --dot-fake: #c45c26;
     --bg-elevated: #fbfaf6;
     --text-primary: #002366;
     --text-secondary: #003399d9; /* 6.76:1 on the paper (WCAG AA) */
@@ -138,6 +137,8 @@
   [data-theme='dark'] {
     color-scheme: dark;
     --bg-primary: #0a0a0d;
+    --dot-genuine: #4274ff;
+    --dot-fake: #ff893f;
     --bg-elevated: #16161a;
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
@@ -163,6 +164,14 @@
     box-shadow: inset 0 1px 0 var(--card-edge), var(--card-shadow);
   }
 
+  /* A piece of a project to try: the same card, solid, so the 3D network
+     behind it doesn't show through. */
+  .try-panel {
+    background: var(--card-fill), var(--bg-primary);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--card-edge), var(--card-shadow);
+  }
+
   html {
     font-family: var(--face-sans);
     line-height: 1.6;
@@ -170,6 +179,8 @@
     color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    /* No last line of one word. */
+    text-wrap: pretty;
     scroll-padding-top: 100px;
   }
 
@@ -209,19 +220,37 @@
   }
 }
 
+/* Where the keyboard is, in the accent colour rather than the browser's thin grey. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+}
+
 /* Instrument-panel labels: small monospaced caps, like readouts over the 3D
    scene. */
 .hud {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   line-height: 1.5;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 @media (min-width: 768px) {
   .hud {
-    font-size: 11px;
+    letter-spacing: 0.18em;
+  }
+}
+
+/* Big desktop screens get bigger type, not only wider margins. */
+@media (min-width: 1800px) {
+  html {
+    font-size: 18px;
+  }
+  .hud {
+    font-size: 12.5px;
   }
 }
 
@@ -291,6 +320,25 @@ html.has-cursor select {
   color: var(--text-secondary);
 }
 
+.skip-link {
+  position: fixed;
+  z-index: 100;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.75rem 1.25rem;
+  border-radius: 9999px;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+/* Where an in-page link lands (lib/smoothScroll.ts): focused for the keyboard, not outlined. */
+section[tabindex="-1"]:focus {
+  outline: none;
+}
 /* While the stage's particles draw the hero name (src/stage/name.ts), the
    page's own heading keeps its place but steps back, cross-fading with the
    canvas as it fades in (Stage.tsx). */
@@ -308,6 +356,14 @@ html[data-stage-name] [data-hero-name] {
 }
 .stage-labels[data-focus="true"] .stage-tag[data-on="false"] {
   opacity: 0.3;
+}
+/* Beside a project with something to try, the tags go. */
+.stage-labels > * {
+  transition: opacity 0.3s ease;
+}
+html[data-trying] .stage-labels:not([data-set="skills"]) > * {
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 /* Work's network takes the mouse while it's in view: drag its side of the
    screen to spin it, click a node's tag to open the project. */
@@ -367,25 +423,18 @@ html[data-stage-name] [data-hero-name] {
 }
 .stage-tag-text {
   position: absolute;
-  left: 30px;
-  top: -33px;
+  left: 28px;
+  top: -35px;
+  /* A plate behind the name, so the network's lines don't run through it. */
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+  text-align: left;
   white-space: nowrap;
   color: var(--text-secondary);
   /* Dropped below a neighbour it would overlap (Labels.tsx). */
   transform: translateY(var(--nudge, 0px));
   transition: color 0.3s ease;
-}
-.stage-tag-fact {
-  display: block;
-  max-height: 0;
-  opacity: 0;
-  overflow: hidden;
-  font-family: var(--face-sans);
-  font-size: 13px;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-primary);
-  transition: max-height 0.4s ease, opacity 0.4s ease, margin 0.4s ease;
 }
 .stage-tag[data-side="left"] .stage-tag-line {
   left: auto;
@@ -395,8 +444,7 @@ html[data-stage-name] [data-hero-name] {
 }
 .stage-tag[data-side="left"] .stage-tag-text {
   left: auto;
-  right: 30px;
-  text-align: right;
+  right: 28px;
 }
 .stage-tag[data-on="true"] .stage-tag-ring {
   transform: scale(2);
@@ -405,20 +453,19 @@ html[data-stage-name] [data-hero-name] {
 .stage-tag[data-on="true"] .stage-tag-text {
   color: var(--text-primary);
 }
+
+/* Skills' layers carry their tools under the name. */
 .stage-labels[data-set="skills"] .stage-tag-text {
   color: var(--text-primary);
 }
-.stage-labels[data-set="skills"] .stage-tag-fact {
-  max-height: 2.5em;
-  opacity: 1;
-  margin-top: 4px;
+.stage-tag-fact {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--face-sans);
   font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--text-secondary);
-}
-.stage-tag[data-on="true"] .stage-tag-fact {
-  max-height: 2.5em;
-  opacity: 1;
-  margin-top: 4px;
 }
 
 /* A short bar running down the hero's scroll line, on a loop, until the
@@ -435,36 +482,12 @@ html[data-motion="paused"] .scroll-cue {
 }
 
 @layer utilities {
-  .btn-cta {
-    background: var(--text-primary);
-    color: var(--bg-primary);
-    font-weight: 600;
-    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  }
-
-  .btn-cta:hover {
-    opacity: 0.95;
-    transform: translateY(-4px) scale(1.05);
-    box-shadow: 0 10px 20px -10px var(--text-primary);
-  }
-
   /* 3D Transform Utilities */
   .preserve-3d {
     transform-style: preserve-3d;
   }
-
-  .backface-hidden {
-    backface-visibility: hidden;
-  }
-
-  .perspective-1000 {
-    perspective: 1000px;
-  }
-
-  .rotate-y-180 {
-    transform: rotateY(180deg);
-  }
 }
+
 /* Lite mode: <html data-lite> when the browser draws without a graphics card
    (src/lib/rendering.ts). There, anything repainted every frame stutters,
    frosted glass worst of all, re-blurred on every scroll frame: glass turns
@@ -472,6 +495,10 @@ html[data-motion="paused"] .scroll-cue {
 [data-lite] * {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+/* Without the frosting, the page's text would show through the navbar. */
+[data-lite] .nav-bar {
+  background: var(--bg-primary);
 }
 /* Lite mode's page background in place of the 3D stage: the stage's own
    soft glows, painted once. */
@@ -501,4 +528,54 @@ html[data-motion="paused"] .scroll-cue {
 }
 [data-theme='dark'] .bg-accent.text-white {
   color: #0a0a0d;
+}
+
+/* The words of a leading project roll up from behind masks (Leads.tsx).
+   Letters keep a little room, so the mask doesn't trim their tails. */
+.roll {
+  display: block;
+  overflow: clip;
+}
+.roll-letter {
+  display: inline-block;
+  vertical-align: top;
+  padding: 0.06em 0.05em 0.02em;
+  margin: -0.06em -0.05em -0.02em;
+}
+.roll:focus-within,
+[data-settled] .roll {
+  overflow: visible;
+}
+
+/* The box in place leans toward the pointer; a light follows on its edge. */
+.lean {
+  transition: transform 0.35s ease-out;
+}
+.lean[data-on] {
+  transform: perspective(1400px) rotateX(var(--lean-x, 0deg)) rotateY(var(--lean-y, 0deg));
+}
+.lean-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  pointer-events: none;
+  background: #000;
+  opacity: var(--shade, 0);
+}
+[data-card] {
+  will-change: transform, opacity;
+}
+.lean-light {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: 22px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+  background: radial-gradient(260px circle at var(--light-x, 50%) var(--light-y, 50%), var(--accent), transparent 75%);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.lean[data-on] .lean-light {
+  opacity: 1;
 }

@@ -1,8 +1,10 @@
 import React, { useRef, useState } from 'react';
+import LiteStill from '../components/LiteStill';
 import { motion, AnimatePresence, useScroll } from 'framer-motion';
-import { Send, CheckCircle2, ArrowUpRight, Copy, Check } from 'lucide-react';
-import { RevealLines, SECTION_COUNT } from '../components/SectionHeader';
+import { ArrowDown, Send, CheckCircle2, CircleAlert, ArrowUpRight, Copy, Check } from 'lucide-react';
+import { RevealLines } from '../components/SectionHeader';
 import { EMAIL, GITHUB_URL, LINKEDIN_URL, copyEmail } from '../lib/contact';
+import { RESUME_FILE, RESUME_URL } from '../lib/resume';
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -19,7 +21,7 @@ const Field = ({ label, children }: { label: string; children: React.ReactNode }
 );
 
 const inputClass =
-  'w-full bg-surface-subtle border border-glass-border rounded-xl px-4 py-3 text-primary-text placeholder:text-primary-tertiary outline-none focus:border-accent transition-colors';
+  'w-full bg-surface-subtle border border-primary-text/20 rounded-xl px-4 py-3 text-primary-text placeholder:text-primary-tertiary outline-none focus:border-accent transition-colors';
 
 const UnderlineLink = ({ href, children, external }: { href: string; children: React.ReactNode; external?: boolean }) => (
   <a
@@ -50,7 +52,6 @@ const FinalCTA = () => {
   // the ring, or lower on a short screen after the navbar's Contact link)
   // the line is whole.
   const { scrollYProgress: p } = useScroll({ target: headingRef, offset: ['start 95%', 'center 85%'] });
-  const count = String(SECTION_COUNT).padStart(2, '0');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,16 +92,14 @@ const FinalCTA = () => {
   return (
     <section id="contact" data-chapter="contact" className="relative px-6 pt-24 md:pt-32">
       <div className="max-w-6xl mx-auto">
-        <div className="flex items-center justify-between gap-4 hud text-primary-secondary">
-          <span className="flex items-center gap-4">
-            <span className="text-accent">{count}</span>
-            <span className="h-px w-10 bg-primary-text/25" />
-            <span>Contact</span>
-          </span>
-          <span className="text-primary-tertiary">( {count} / {count} )</span>
+        <div className="flex items-center gap-4 hud text-primary-secondary">
+          <span className="text-accent">05</span>
+          <span className="h-px w-10 bg-primary-text/25" />
+          <span>Contact</span>
         </div>
 
-        <div className="min-h-[85vh] flex flex-col items-center justify-center text-center">
+        <div className="relative isolate min-h-[60vh] md:min-h-[85vh] flex flex-col items-center justify-center text-center">
+          <LiteStill shape="ring" className="absolute -z-10 inset-0 m-auto h-fit w-[min(100%,85vh)]" />
           <h2
             ref={headingRef}
             data-ring
@@ -129,7 +128,7 @@ const FinalCTA = () => {
             transition={{ duration: 0.8, ease: EASE }}
           >
             <p className="max-w-md text-lg md:text-xl text-primary-secondary leading-relaxed">
-              Whether you have a question, a project idea, or just want to say hi — my inbox is always open.
+              Whether you have a question, a project idea, or just want to say hi, my inbox is always open.
             </p>
 
             <div>
@@ -157,14 +156,20 @@ const FinalCTA = () => {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-x-8 gap-y-2">
-              {SOCIALS.map((s) => (
-                <React.Fragment key={s.label}>
-                  <UnderlineLink href={s.href} external>
-                    {s.label}
-                  </UnderlineLink>
-                </React.Fragment>
-              ))}
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+              <a href={RESUME_URL} download={RESUME_FILE} className="group inline-flex items-center gap-2 whitespace-nowrap min-h-11 px-5 rounded-full bg-primary-text text-background text-sm font-semibold hover:opacity-90 transition-opacity">
+                Download my resume
+                <ArrowDown size={16} className="transition-transform duration-300 group-hover:translate-y-0.5" aria-hidden="true" />
+              </a>
+              <div className="flex gap-x-8">
+                {SOCIALS.map((s) => (
+                  <React.Fragment key={s.label}>
+                    <UnderlineLink href={s.href} external>
+                      {s.label}
+                    </UnderlineLink>
+                  </React.Fragment>
+                ))}
+              </div>
             </div>
           </motion.div>
 
@@ -184,7 +189,7 @@ const FinalCTA = () => {
                     animate={{ opacity: 1, scale: 1 }}
                     className="flex flex-col items-center justify-center text-center py-12"
                   >
-                    <CheckCircle2 size={44} className={formState === 'success' ? 'text-primary-text' : 'text-accent'} />
+                    {formState === 'success' ? <CheckCircle2 size={44} className="text-primary-text" /> : <CircleAlert size={44} className="text-accent" />}
                     <h3 className="mt-5 text-3xl font-display font-bold text-primary-text">
                       {formState === 'success' ? 'Message received.' : 'Something went wrong.'}
                     </h3>
@@ -208,10 +213,10 @@ const FinalCTA = () => {
                   >
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <Field label="Full name">
-                        <input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required type="text" placeholder="Jane Doe" className={inputClass} />
+                        <input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} required type="text" name="name" autoComplete="name" placeholder="Jane Doe" className={inputClass} />
                       </Field>
                       <Field label="Email address">
-                        <input value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required type="email" placeholder="jane@example.com" className={inputClass} />
+                        <input value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} required type="email" name="email" autoComplete="email" placeholder="jane@example.com" className={inputClass} />
                       </Field>
                     </div>
                     <Field label="Subject">
