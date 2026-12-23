@@ -127,7 +127,7 @@ const Views = () => {
 
 const Footer = () => {
   return (
-    <footer id="footer" className="relative pt-16 md:pt-24 pb-8 md:pb-10">
+    <footer id="footer" className="relative pt-6 md:pt-8 pb-8 md:pb-10">
       <div className="px-6 md:px-14">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 md:gap-10 pb-6 md:pb-8 border-b border-primary-text/10">
           <p className="hud text-primary-tertiary">AI / ML engineer</p>
@@ -165,7 +165,7 @@ const Footer = () => {
           <div className="md:justify-self-center">
             <Views />
           </div>
-          <button type="button" onClick={scrollToTop} className="group justify-self-start md:justify-self-end inline-flex items-center gap-1.5 py-2 font-medium text-primary-text hover:text-accent transition-colors">
+          <button type="button" data-to-top onClick={scrollToTop} className="group justify-self-start md:justify-self-end inline-flex items-center gap-1.5 py-2 font-medium text-primary-text hover:text-accent transition-colors">
             Back to top
             <ArrowUp size={13} className={`${ARROW} group-hover:-translate-y-0.5`} aria-hidden="true" />
           </button>

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import LiteStill from '../components/LiteStill';
+import Skyline from './skyline/Skyline';
 import { motion, AnimatePresence, useScroll } from 'framer-motion';
 import { ArrowDown, Send, CheckCircle2, CircleAlert, ArrowUpRight, Copy, Check } from 'lucide-react';
 import { RevealLines } from '../components/SectionHeader';
@@ -244,6 +245,11 @@ const FinalCTA = () => {
             </div>
           </motion.div>
         </div>
+      </div>
+
+      {/* Edge to edge, standing on the stage's floor. */}
+      <div className="-mx-6">
+        <Skyline />
       </div>
     </section>
   );

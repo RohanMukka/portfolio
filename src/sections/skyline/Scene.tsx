@@ -1,0 +1,440 @@
+import React, { useEffect, useRef } from "react";
+import { motionPaused, onMotionPaused } from "../../lib/motion";
+import { scrollToTop } from "../../lib/smoothScroll";
+import { isSoftwareRendering } from "../../lib/rendering";
+import { useTheme } from "../../lib/theme";
+import { stageState } from "../../stage/store";
+import { buildCity } from "./city";
+import { borrowRunner } from "../../runner/director";
+import { LINE } from "../../runner/figure";
+import { makeCityRunner, type CityRunner } from "./runner";
+import { makeSwinger } from "./swinger";
+import type { Game, Map } from "./game";
+
+// The city in the footer: the name rises from the floor as the visitor
+// arrives, then Runner crosses it and stands on the last letter.
+// Click a letter and he swings over to it; "Back to top" sends him up his
+// line. It draws only while something moves, and is a still picture with
+// motion paused or without a graphics card.
+
+const STEP = 1 / 120;
+const ease = (t: number) => 1 - (1 - t) ** 3;
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+/** What the game panel (Play.tsx) and the scene share. */
+export type Stage = {
+  /** The game being played, if any. */
+  game: Game | null;
+  /** Lays the game over the city; set with the first game (game.ts). */
+  makeMap: ((city: ReturnType<typeof buildCity>) => Map) | null;
+  /** Where Runner is, in the game's units. */
+  where: () => { x: number; y: number };
+  /** Draws again, after a press or a new game. */
+  wake: () => void;
+  /** Called with each drawn frame of a game. */
+  onFrame: (game: Game) => void;
+};
+
+const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () => void }) => {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const theme = useTheme();
+  // Where things had got to, kept when the size or the theme changes.
+  const reached = useRef({ risen: 0, crossed: false, lit: new Set<number>() });
+
+  useEffect(() => {
+    const el = canvas.current;
+    const ctx = el?.getContext("2d");
+    if (!el || !ctx) return;
+    let stop = () => {};
+
+    const start = () => {
+      stop();
+      const width = el.clientWidth;
+      const height = el.clientHeight;
+      if (!width || !height) return;
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      el.width = Math.round(width * ratio);
+      el.height = Math.round(height * ratio);
+      const city = buildCity(width, height, ratio, theme);
+      const tall = Math.min(108, Math.max(56, height * 0.19));
+      const state = reached.current;
+      const glow: number[] = city.towers.map((_, i) => (state.lit.has(i) ? 1 : 0));
+      // What he sets off: dots shed at speed, windows lit as he passes, and
+      // each landing's wave through the letters.
+      const passing = city.towers.map(() => 0);
+      const shed: { x: number; y: number; vx: number; vy: number; age: number; life: number; warm: boolean }[] = [];
+      const wave = { x: 0, tower: -1, age: 9 };
+      const WAVE_S = 1.1;
+      const runner = makeSwinger(city, tall, (i, landed) => {
+        state.lit.add(i);
+        if (!landed) return;
+        const { perch, top } = city.towers[i];
+        Object.assign(wave, { x: perch, tower: i, age: 0 });
+        for (let n = 0; n < 34; n++) {
+          const side = n % 2 ? 1 : -1;
+          shed.push({ x: perch + side * Math.random() * tall * 0.2, y: top, vx: side * tall * (0.6 + Math.random() * 3), vy: -tall * Math.random() * 2.6, age: 0, life: 0.35 + Math.random() * 0.45, warm: n % 3 === 0 });
+        }
+      });
+      /** How far the landing has thrown the dots at x upwards just now. */
+      const jolt = (x: number) => {
+        const far = Math.abs(x - wave.x);
+        const t = wave.age - far / (tall * 9);
+        if (t <= 0 || wave.age > WAVE_S) return 0;
+        return -tall * 0.17 * Math.exp(-t * 7 - far / (tall * 2.4)) * Math.sin(t * 26);
+      };
+      const asStill = () => motionPaused() || isSoftwareRendering();
+      let map: Map | null = null;
+      const mapped = () => (map ??= stage.current.makeMap?.(city) ?? null);
+
+      // He comes as pictures of himself, drawn beside this canvas.
+      let figure: CityRunner | null = null;
+      /** His still picture, where the browser has no WebGL at all. */
+      let photo: HTMLImageElement | null = null;
+      let ghost: CityRunner | null = null;
+      let calling = false;
+      let stopped = false;
+      const copy = document.createElement("canvas");
+      const inkFigure = (f: CityRunner, line: { x: number; y: number; out: number } | null, faint = 0) => {
+        copy.width = f.canvas.width;
+        copy.height = f.canvas.height;
+        copy.getContext("2d")!.drawImage(f.canvas, 0, 0);
+        const left = f.at.x - f.side / 2;
+        const top = f.at.y - f.side / 2;
+        if (faint) {
+          // The AI: the same Runner as a see-through blue shape.
+          const tint = copy.getContext("2d")!;
+          tint.globalCompositeOperation = "source-atop";
+          tint.globalAlpha = 0.72;
+          tint.fillStyle = theme === "dark" ? "#6f9bff" : "#2b52d6";
+          tint.fillRect(0, 0, copy.width, copy.height);
+          ctx.globalAlpha = faint;
+          ctx.drawImage(copy, left, top, f.side, f.side);
+        } else {
+          // The city steps back around it, so its outline always reads.
+          ctx.globalCompositeOperation = "destination-out";
+          for (let i = 0; i < 10; i++) ctx.drawImage(copy, left + Math.cos(i * 0.628) * tall * 0.045, top + Math.sin(i * 0.628) * tall * 0.045, f.side, f.side);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.drawImage(copy, left, top, f.side, f.side);
+        }
+        // Its line, from the near hand.
+        if (line && line.out > 0.02) {
+          ctx.lineCap = "round";
+          ctx.strokeStyle = LINE[theme];
+          ctx.lineWidth = Math.max(1.6, tall * 0.022);
+          ctx.beginPath();
+          ctx.moveTo(f.hand.x, f.hand.y);
+          const x = f.hand.x + (line.x - f.hand.x) * line.out;
+          const y = f.hand.y + (line.y - f.hand.y) * line.out;
+          ctx.lineTo(x, y);
+          ctx.stroke();
+          ctx.fillStyle = city.lit;
+          ctx.beginPath();
+          ctx.arc(x, y, tall * 0.045, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      };
+
+      const grain = tall / 40;
+
+      const draw = () => {
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        ctx.globalAlpha = clamp01(state.risen * 1.5);
+        ctx.drawImage(city.behind, 0, 0, width, height);
+        ctx.globalAlpha = 1;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, width, city.base);
+        ctx.clip();
+        city.towers.forEach((t, i) => {
+          const up = ease(clamp01(state.risen * 1.7 - (i / city.towers.length) * 0.7));
+          const down = (1 - up) * (city.base - t.top + 4);
+          if (up <= 0) return;
+          const w = t.sprite.width / ratio;
+          const h = t.sprite.height / ratio;
+          const near = wave.age < WAVE_S && Math.min(Math.abs(t.left - wave.x), Math.abs(t.right - wave.x), t.left < wave.x && t.right > wave.x ? 0 : Infinity) < tall * 6;
+          if (near) {
+            // A dot's width at a time, each riding the wave.
+            for (let x = 0; x < w; x += city.pitch) {
+              const wide = Math.min(city.pitch, w - x);
+              ctx.drawImage(t.sprite, x * ratio, 0, wide * ratio, t.sprite.height, t.at[0] + x, t.at[1] + down + jolt(t.at[0] + x), wide, h);
+            }
+          } else ctx.drawImage(t.sprite, t.at[0], t.at[1] + down, w, h);
+          let light = Math.max(glow[i], passing[i]);
+          if (i === wave.tower && wave.age < 0.7) light *= Math.sin(wave.age * 61) * Math.sin(wave.age * 37) > -0.15 ? 1 : 0.15;
+          if (!light) return;
+          ctx.fillStyle = city.lit;
+          ctx.globalAlpha = light * 0.85;
+          for (const [x, y] of t.windows) ctx.fillRect(x, y + down + (near ? jolt(x) : 0), city.pitch * 0.56, city.pitch * 0.56);
+          ctx.globalAlpha = 1;
+        });
+        ctx.restore();
+        for (const d of shed) {
+          ctx.globalAlpha = (1 - d.age / d.life) * 0.9;
+          ctx.fillStyle = d.warm ? city.lit : city.tower;
+          ctx.fillRect(d.x, d.y, grain, grain);
+        }
+        ctx.globalAlpha = 1;
+        const { game } = stage.current;
+        const m = game && mapped();
+        if (game && m) {
+          const { rival } = game;
+          if (rival && ghost) inkFigure(ghost, game.line(rival, m), rival.time ? Math.max(0.001, 0.6 * (1 - rival.after / 0.9)) : 0.6);
+          if (figure) inkFigure(figure, game.line(game.you, m));
+          if (game.next >= 0) {
+            // What a press would catch.
+            const { perch, top } = city.towers[game.next];
+            ctx.strokeStyle = city.lit;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(perch, top, tall * 0.09, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          return;
+        }
+        if (figure && !runner.away()) inkFigure(figure, runner.line);
+        else if (photo) {
+          // 160 by 320, his soles at the bottom, 300 tall.
+          const { perch, top } = city.towers[city.towers.length - 1];
+          const h = (tall * 1.4 * 320) / 300;
+          ctx.drawImage(photo, perch - h / 4, top - h, h / 2, h);
+        }
+      };
+
+      let frame = 0;
+      let before = 0;
+      let seen = false;
+      let spare = 0;
+      let free = false;
+      let giveBack = () => {};
+      const arrived = () => {
+        const { top } = el.getBoundingClientRect();
+        return clamp01((window.innerHeight * 0.96 - top) / (height * 0.8));
+      };
+      const tick = (now: number) => {
+        frame = 0;
+        const { game } = stage.current;
+        if (!seen || stageState.covered || (asStill() && !game)) return;
+        const dt = Math.min(0.04, (now - before) / 1000);
+        before = now;
+        let busy = false;
+        const to = Math.max(state.risen, arrived());
+        if (to - state.risen > 0.0005) {
+          state.risen = Math.min(to, state.risen + Math.max(dt * 0.12, (to - state.risen) * dt * 5));
+          busy = true;
+        }
+        if (!game && state.risen > 0.97 && runner.away() && !state.crossed && figure && free) {
+          state.crossed = true;
+          runner.cross();
+        }
+        for (spare += dt; spare >= STEP; spare -= STEP) if (!game && !runner.away()) busy = runner.tick(STEP) || busy;
+        const m = game && mapped();
+        let c = runner.moment();
+        let speed = runner.speed();
+        if (game && m) {
+          game.tick(dt);
+          state.risen = 1;
+          c = game.moment(game.you, m);
+          speed = c.mode === "swing" || c.mode === "air" ? Math.hypot(game.you.run.vx, game.you.run.vy) / 30 : 0;
+          if (game.you.run.hook >= 0) state.lit.add(game.you.run.hook);
+          stage.current.onFrame(game);
+          if (game.ended) {
+            stage.current.game = null;
+            runner.rest();
+          } else if (game.moving) busy = true;
+          if (game.rival && !ghost && !calling) {
+            calling = true;
+            makeCityRunner(m.tall, ratio, theme).then(
+              (f) => {
+                calling = false;
+                if (stopped || !stage.current.game?.rival) return f.dispose();
+                ghost = f;
+                kick();
+              },
+              (e) => console.error(e),
+            );
+          }
+          if (ghost && game.rival) busy = ghost.update(game.moment(game.rival, m), dt) || busy;
+        }
+        if (!stage.current.game && ghost) {
+          ghost.dispose();
+          ghost = null;
+        }
+        if (speed > 6) {
+          // The faster he goes, the more he sheds.
+          for (let n = Math.min(5, Math.floor((speed - 4) / 2)); n > 0; n--) {
+            shed.push({ x: c.x + (Math.random() - 0.5) * tall * 0.4, y: c.y + (Math.random() - 0.7) * tall * 0.6, vx: 0, vy: 0, age: 0, life: 0.25 + Math.random() * 0.4, warm: Math.random() < 0.45 });
+          }
+        }
+        for (let i = shed.length - 1; i >= 0; i--) {
+          const d = shed[i];
+          d.age += dt;
+          d.x += d.vx * dt;
+          d.y += d.vy * dt;
+          d.vy += tall * 7 * dt;
+          if (d.age >= d.life) shed.splice(i, 1);
+        }
+        wave.age += dt;
+        city.towers.forEach((t, i) => {
+          passing[i] = speed && c.x > t.left && c.x < t.right ? 1 : Math.max(0, passing[i] - dt * 1.6);
+          if (passing[i]) busy = true;
+        });
+        if (shed.length || wave.age < WAVE_S) busy = true;
+        state.lit.forEach((i) => {
+          if (glow[i] < 1) {
+            glow[i] = Math.min(1, glow[i] + dt * 2.2);
+            busy = true;
+          }
+        });
+        if (figure) busy = figure.grow(stage.current.game && m ? m.tall : tall * 1.4, dt) || busy;
+        if (figure && stage.current.game && m) busy = figure.update(c, dt) || busy;
+        else if (figure && !runner.away() && figure.update(runner.moment(), dt)) busy = true;
+        draw();
+        if (asStill() && !stage.current.game) return still();
+        if (busy) frame = requestAnimationFrame(tick);
+      };
+      const kick = () => {
+        if (frame || !seen || (asStill() && !stage.current.game)) return;
+        before = performance.now();
+        frame = requestAnimationFrame(tick);
+      };
+
+      const still = () => {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        state.risen = 1;
+        state.crossed = true;
+        runner.rest();
+        figure?.grow(tall * 1.4, 9);
+        figure?.update(runner.moment(), 9);
+        draw();
+      };
+      const followMotion = () => (asStill() && !stage.current.game ? still() : kick());
+
+      const towerAt = (e: MouseEvent) => {
+        const box = el.getBoundingClientRect();
+        const x = e.clientX - box.left;
+        const y = e.clientY - box.top;
+        return { x, y, tower: city.towers.findIndex((t) => x >= t.left - 6 && x <= t.right + 6 && y >= t.top - tall && y <= city.base) };
+      };
+      const onMove = (e: PointerEvent) => {
+        if (asStill()) return;
+        const { x, y, tower } = towerAt(e);
+        el.style.cursor = tower >= 0 ? "pointer" : "";
+        runner.lookAt(x, y);
+        kick();
+      };
+      const onClick = (e: MouseEvent) => {
+        const { tower } = towerAt(e);
+        if (tower < 0 || asStill() || stage.current.game) return;
+        runner.go(tower);
+        kick();
+      };
+      const onTop = (e: MouseEvent) => {
+        if (!(e.target as Element | null)?.closest?.("[data-to-top]") || asStill() || stage.current.game) return;
+        const { bottom } = el.getBoundingClientRect();
+        if (bottom < tall * 2 || !runner.zip()) return;
+        // The page waits a moment, or it would leave before he does.
+        e.preventDefault();
+        e.stopPropagation();
+        window.setTimeout(scrollToTop, 380);
+        kick();
+      };
+
+      const watch = new IntersectionObserver(([entry]) => {
+        seen = entry.isIntersecting;
+        // There's one of him on the page: here he waits until he has left
+        // the section above.
+        giveBack();
+        if (seen) {
+          giveBack = borrowRunner(() => {
+            free = true;
+            kick();
+          });
+        }
+        // Gone up the line, he comes in again on the next visit.
+        if (!seen && runner.away()) state.crossed = false;
+        kick();
+      });
+      watch.observe(el);
+      el.addEventListener("pointermove", onMove);
+      el.addEventListener("click", onClick);
+      document.addEventListener("click", onTop, true);
+      window.addEventListener("scroll", kick, { passive: true });
+      const offMotion = onMotionPaused(followMotion);
+
+      stage.current.wake = kick;
+      stage.current.where = () => {
+        const { x, y } = runner.moment();
+        return mapped()!.back(x, y);
+      };
+      if (asStill() && !stage.current.game) still();
+      else {
+        if (state.crossed) runner.rest();
+        draw();
+      }
+      // About 1.4 times what the swinging counts as his height.
+      makeCityRunner(tall * 1.4, ratio, theme).then(
+        (f) => {
+          if (stopped) return f.dispose();
+          figure = f;
+          onReady();
+          if (asStill() && !stage.current.game) still();
+          else {
+            if (state.crossed) figure.update(runner.moment(), 9);
+            draw();
+            kick();
+          }
+        },
+        () => {
+          const picture = new Image();
+          picture.onload = () => {
+            if (stopped) return;
+            photo = picture;
+            draw();
+          };
+          picture.src = `${import.meta.env.BASE_URL}figures/runner.webp`;
+        },
+      );
+
+      stop = () => {
+        cancelAnimationFrame(frame);
+        stopped = true;
+        giveBack();
+        figure?.dispose();
+        ghost?.dispose();
+        figure = ghost = null;
+        watch.disconnect();
+        el.removeEventListener("pointermove", onMove);
+        el.removeEventListener("click", onClick);
+        document.removeEventListener("click", onTop, true);
+        window.removeEventListener("scroll", kick);
+        offMotion();
+        stop = () => {};
+      };
+    };
+
+    // The letters are cut from the page's own font.
+    let size = "";
+    const resize = new ResizeObserver(() => {
+      const next = `${el.clientWidth}x${el.clientHeight}`;
+      if (next === size) return;
+      size = next;
+      start();
+    });
+    let gone = false;
+    document.fonts.load('800 200px "Inter Tight"').finally(() => {
+      if (!gone) resize.observe(el);
+    });
+    return () => {
+      gone = true;
+      resize.disconnect();
+      stop();
+    };
+  }, [theme, stage, onReady]);
+
+  return <canvas ref={canvas} className="block w-full h-full touch-manipulation" />;
+};
+
+export default Scene;
