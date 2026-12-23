@@ -82,6 +82,8 @@ const SPACING = 0.95;
 const TILT = 0.42;
 const TAN_HALF = Math.tan((20 * Math.PI) / 180);
 const VIEW = 10;
+/** The furthest a layer moves on screen as the camera leans, in pixels. */
+const LEAN = 70;
 
 const front: Point[] = [];
 /** A point on a layer, in window pixels. 90° is the front, 180° the left. */
@@ -97,11 +99,12 @@ const ringPoint = (layer: number, degrees: number): Point => {
     };
   };
   const p = place(degrees);
-  // The camera leans with the pointer: follow the front points it reports.
+  // The camera leans with the pointer: follow the front points it reports, but
+  // not off after them as it flies to the next section.
   const seen = front[layer];
   if (!seen) return p;
   const f = place(90);
-  return { x: p.x + seen.x - f.x, y: p.y + seen.y - f.y };
+  return { x: p.x + clamp(seen.x - f.x, -LEAN, LEAN), y: p.y + clamp(seen.y - f.y, -LEAN, LEAN) };
 };
 // Left of the front, where the layers' tags aren't.
 const PERCH = [128, 112, 126, 114];
