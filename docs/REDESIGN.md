@@ -709,8 +709,8 @@ after every step.
     57 can be beaten by hand: a scripted player who knows every letter by
     heart, sees 0.2 s late and slips by 50 ms wins about 98% of races. "You
     beat the AI." is kept for beating 57.
-  - "You" and "AI" are written over the two all race long, the AI is one flat
-    blue behind Runner in full colour, and the two stand apart at the start
+  - "You" and "AI" are written over the two all race long, the AI is a blue
+    Runner with an antenna, and the two stand apart at the start
     (the owner couldn't tell which one was the player). Only the drawing is
     apart: both play from the same point. The AI's name is never written on
     the player; it goes under the AI's feet when they meet.
@@ -724,8 +724,15 @@ after every step.
     reaching for (the network learned to fall on purpose), a high price on
     falls from the start (it learned never to jump), and a shorter line
     (he seemed to hang on the letter, not swing).
-- **Runner in the hero (2026-12-23, waiting for the owner's review)**: Runner drops onto the first k of Mukka once the points have formed the name. The joke: a gymnast's landing with the arms thrown up, then a wobble, a look to each side, and hands on hips as if nothing happened. On scroll the letters leave first: Runner looks down, runs on air, waves and drops, still waving. Coming back up gives a short landing, without the wobble. Moves and timings are in `src/runner/heroMoves.ts`; when and where is `src/runner/scenes/hero.ts`. The stage helps through `foothold` (`src/stage/store.ts`): it says where the top of the k is on screen each frame, squashes the letter under the landing and knocks a few points loose (`uNamePress` in `particles.ts`). At rest only the head moves, to follow the cursor. A stage that loads after Runner is waited for, and a scroll that starts during the drop has Runner fall on past the letter.
-- **Runner in About and Skills** (`src/runner/journey.ts`, one journey shared by `scenes/about.ts` and `scenes/skills.ts`; poses in `src/runner/body.ts`). In About he comes up on a line tied to the header's own hairline and hangs in the empty strip beside the steps, with one short bit per step: waves; slips when the internship "trained 15% faster"; sprints on air "across the world", then sleeps off the jet lag; types from a chair that isn't there; nods along to his headphones for the EEG step. As Skills' title comes up he lifts his feet, somersaults through the gap under the last step and lands on Skills' hairline. From there he drops from ring to ring as the sentence builds them, and sits on the last. No words were added to the page.
+- **Runner in every section (2026-12-23, asked for by the owner: "more crazy, funny, creative"; waiting for the owner's review)**. One clear joke a section, about what the section is about. He can show a face on his visor, carry props (`src/runner/props`, one file each), be squashed and stretched, hide behind boxes and answer a click; `src/runner/README.md` says how. No words were added to the page.
+  - Hero: lands on the R, which sinks like a piano key; tries it again, runs over the letters pressing each one, a double twist onto the k of Mukka. Holding the mouse button drags him off sideways. The letters give way through `footholds` (`src/stage/store.ts`).
+  - Projects: in the empty aisle beside each box he plays what the box shows (an umbrella against the rain of reviews, a page pulled out for NexusRAG, marshalling SafeFlow's crowd), and reacts to its buttons. Nobody is run over there, on purpose: it's a crowd safety project.
+  - About: one short act a step. Skills: a trampoline, a sprint, a ring on his head, a cannonball; pointing at a tool's name has him act it out.
+  - Credentials: the crystal is a ball he runs on, collecting a cap for each degree and a paper for each certificate.
+  - Contact: the ring is a hamster wheel, then he lives in a mailbox beside the form. He covers his eyes, still, while anyone types.
+  - The city: the mailbox rattles and shoots him out, the first time flat into the M. The AI is a blue Runner with an antenna, and falls asleep on the last A if he has to wait. The younger networks are smaller.
+  - Between sections (`src/runner/travel.ts`): parachute, skateboard, somersault, a ring that throws him, a skydive; always a balloon on the way back up. A menu jump takes him away and brings him in late, out of breath.
+- **Runner in About and Skills** is one journey (`src/runner/journey.ts`), shared by `scenes/about.ts` and `scenes/skills.ts`; what he does at each stop is in `journeyAbout.ts` and `journeySkills.ts`.
   - The scroll picks where he should be; he gets there on his own time and is still within 4.5 seconds.
   - `ringPoint()` copies the Skills stack's radius, spacing and tilt from `stack()` in `src/stage/particles.ts` and its view from `src/stage/world.ts`. Change them together.
 
