@@ -1,7 +1,7 @@
 import React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Moon, Sun } from "lucide-react";
-import { setTheme, useTheme } from "../lib/theme";
+import { spreadTheme, useTheme } from "../lib/theme";
 
 // Switches between the light and dark themes. Used in the navbar and in a
 // case study's header (which covers the navbar); both follow the page's
@@ -11,7 +11,10 @@ const ThemeButton = () => {
   return (
     <button
       type="button"
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+      onClick={(e) => {
+        const at = e.currentTarget.getBoundingClientRect();
+        spreadTheme(theme === "light" ? "dark" : "light", at.left + at.width / 2, at.top + at.height / 2);
+      }}
       aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
       className="relative grid place-items-center w-9 h-9 rounded-full border border-primary-text/15 text-primary-text hover:border-accent hover:text-accent transition-colors"
     >

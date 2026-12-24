@@ -611,3 +611,34 @@ mark.found {
     mask-image: linear-gradient(90deg, transparent 38%, #000 52%);
   }
 }
+
+/* The other theme spreads from its button in growing dots (lib/theme.ts):
+   whole behind the front, then three bands of smaller and smaller dots.
+   Each band's dots lie inside the last one's, so the layers nest. */
+@property --wave {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes wave {
+  to { --wave: var(--wave-far); }
+}
+html[data-wave] {
+  view-transition-name: root;
+}
+html[data-wave]::view-transition-old(root) {
+  animation: none;
+}
+html[data-wave]::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: wave 1.1s cubic-bezier(0.45, 0.05, 0.4, 1) both;
+  --at: circle at var(--wave-x) var(--wave-y);
+  mask:
+    radial-gradient(var(--at), #000 calc(var(--wave) - 330px), transparent calc(var(--wave) - 328px)) add,
+    radial-gradient(circle, #000 12px, transparent 13px) 0 0 / 22px 22px intersect,
+    radial-gradient(var(--at), #000 calc(var(--wave) - 220px), transparent calc(var(--wave) - 218px)) add,
+    radial-gradient(circle, #000 8px, transparent 9px) 0 0 / 22px 22px intersect,
+    radial-gradient(var(--at), #000 calc(var(--wave) - 110px), transparent calc(var(--wave) - 108px)) add,
+    radial-gradient(circle, #000 4px, transparent 5px) 0 0 / 22px 22px intersect,
+    radial-gradient(var(--at), #000 var(--wave), transparent calc(var(--wave) + 2px));
+}
