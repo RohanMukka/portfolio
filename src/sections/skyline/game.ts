@@ -6,6 +6,7 @@
 import trained from "../../data/swing-ai.json";
 import { HIPS, LAST, STEP, WIDTH, letters, newRun, step, target, type Run } from "../../lib/swing";
 import { EVERY, decide } from "../../lib/swingAi";
+import { FLOP, LOST, WAITED, WON, at as actAt, type ActMoment } from "./acts";
 import type { City } from "./city";
 import type { Moment } from "./runner";
 
@@ -37,8 +38,10 @@ export type Actor = {
   after: number;
   from: { x: number; y: number };
   won: boolean | null;
+  /** The AI's, once both are over: gone in a burst of dots. */
+  popped: boolean;
 };
-const actor = (weights: number[] | null): Actor => ({ run: newRun(), weights, hold: false, time: 0, aloft: 9, flips: false, out: 0, after: 0, from: { x: 0, y: 0 }, won: null });
+const actor = (weights: number[] | null): Actor => ({ run: newRun(), weights, hold: false, time: 0, aloft: 9, flips: false, out: 0, after: 0, from: { x: 0, y: 0 }, won: null, popped: false });
 
 export type GameEvent =
   | { type: "ready" }
@@ -55,6 +58,8 @@ const WATCH_S = Math.max(12, snapshots[snapshots.length - 1].time + 1);
 /** At the start line each stands this far to its own side of the R's hook.
     Only the drawing: both play from the same point. */
 const ASIDE = { you: 15, ai: -27 };
+/** The networks' faces, from the untrained one on. */
+const MOODS: Moment["face"][] = ["dizzy", "shocked", "effort", "happy"];
 
 export const makeGame = (kind: { race: number } | { watch: true }, from: { x: number; y: number }, tell: (e: GameEvent) => void) => {
   let phase: "hop" | "ready" | "run" | "over" | "leave" | "ended" = "hop";
@@ -124,6 +129,8 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
       swung = true;
       tell({ type: "swing" });
     }
+    // Whoever is waiting on the last A makes room for the other.
+    if (!watching && you.time && ghosts[0].time && you.after > 0.35 && ghosts[0].after > 0.12) ghosts[0].popped = true;
     if (phase === "run" && !watching && you.time) {
       phase = "over";
       const [rival] = ghosts;
@@ -142,28 +149,35 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     return { x: a.x + (b.x - a.x) * s, y: Math.min(-HIPS, a.y + (b.y - a.y) * s - Math.sin(Math.PI * t) * (40 + Math.abs(b.x - a.x) * 0.035)) };
   };
 
-  type Seen = { x: number; y: number; mode: Moment["mode"]; since?: number; flight?: number; tucked?: boolean; landing?: boolean; dir?: number; flip?: number; look?: number };
+  type Seen = { x: number; y: number; mode: Moment["mode"]; since?: number; flight?: number; tucked?: boolean; landing?: boolean; dir?: number; flip?: number; look?: number; act?: ActMoment; face?: Moment["face"]; mark?: Moment["mark"] };
   const turn = (t: number) => Math.PI * 2 * (t * t * (3 - 2 * t));
   const hopping = (a: { x: number; y: number }, b: { x: number; y: number }, t: number, big = true): Seen => ({ ...arc(a, b, t), mode: "air", flight: t, tucked: big, landing: true, flip: big ? turn(Math.min(1, t * 1.1)) : 0, dir: b.x < a.x ? -1 : 1 });
+  /** Watching, each network looks as clever as it is; racing, it's about who's ahead. */
+  const mood = (a: Actor): Moment["face"] => {
+    if (watching) return a === you ? "cool" : MOODS[Math.min(MOODS.length - 1, ghosts.indexOf(a))];
+    const ahead = a.run.x - (a === you ? ghosts[0] : you).run.x;
+    if (a === you) return ahead > -40 ? "happy" : "effort";
+    return ahead > 90 ? "cool" : ahead < -90 ? "angry" : "effort";
+  };
   const seen = (a: Actor): Seen => {
     const { run } = a;
     if (a === you && phase === "hop") return hopping(hop.from, home, hop.t);
     if (a === you && phase === "leave") return hopping(hop.from, end, Math.min(1, hop.t));
-    if (phase === "hop" || run.state === "ready") return { x: run.x, y: run.y, mode: phase === "ready" ? "ready" : "stand", since: a.after };
+    if (phase === "hop" || run.state === "ready") return { face: a !== you && !watching ? "angry" : watching ? mood(a) : undefined,  x: run.x, y: run.y, mode: phase === "ready" ? "ready" : "stand", since: a.after };
     if (run.state === "fell") {
-      // Sits down hard, thinks about it, and climbs back.
+      // Folds up on the ground, sees stars, and hops back.
       const x = Math.min(WIDTH - 20, Math.max(20, a.from.x));
-      if (a.after < 0.75) return { x, y: -HIPS, mode: "sit", since: a.after, look: -30 + 14 * Math.sin(a.after * 22) };
-      return hopping({ x, y: -HIPS }, { x: letters[run.on].hook, y: letters[run.on].top - HIPS }, Math.min(1, (a.after - 0.75) / 0.75), false);
+      if (a.after < 0.75) return { x, y: -HIPS, mode: "act", act: actAt(FLOP, a.after) };
+      return { ...hopping({ x, y: -HIPS }, { x: letters[run.on].hook, y: letters[run.on].top - HIPS }, Math.min(1, (a.after - 0.75) / 0.75), false), face: "dizzy" };
     }
     if (run.state === "across") {
       if (a.after < 0.4) return hopping(a.from, end, a.after / 0.4, false);
-      return { ...end, mode: a.won === false ? "sit" : a.after < 0.7 ? "stand" : a.after < 3.4 ? "wave" : "stand", since: a.after - 0.4, look: a.won === false ? -32 : 0 };
+      return { ...end, mode: "act", act: actAt(a !== you ? WAITED : a.won === false ? LOST : WON, a.after - 0.4) };
     }
-    if (run.hook >= 0) return { x: run.x, y: run.y, mode: "swing" };
+    if (run.hook >= 0) return { x: run.x, y: run.y, mode: "swing", face: mood(a) };
     const lost = run.vy > 70 && target(run) < 0 && run.x < letters[LAST].hook - 60;
     const t = Math.min(1, a.aloft / 0.62);
-    return { x: run.x, y: run.y, mode: lost ? "fall" : "air", flight: t, tucked: a.flips, landing: run.x > letters[LAST].hook - 90, flip: a.flips ? turn(t) : 0 };
+    return { x: run.x, y: run.y, mode: lost ? "fall" : "air", flight: t, tucked: a.flips, landing: run.x > letters[LAST].hook - 90, flip: a.flips ? turn(t) : 0, face: lost ? "shocked" : mood(a), mark: lost ? "!" : null };
   };
 
   return {
@@ -185,7 +199,9 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
       return ghosts;
     },
     /** How plainly to draw one: fainter the younger, gone once it's across. */
-    faint: (i: number) => (watching ? (0.7 * (i + 2)) / (ghosts.length + 1) : 0.85) * (ghosts[i].time ? Math.max(0, 1 - ghosts[i].after / 0.9) : 1) * (watching ? Math.max(0, 1 - rest / 0.5) : 1),
+    faint: (i: number) => (ghosts[i].popped ? 0 : watching ? 0.45 + (0.45 * (i + 1)) / ghosts.length : 0.92) * (watching && ghosts[i].time ? Math.max(0, 1 - ghosts[i].after / 0.9) : 1) * (watching ? Math.max(0, 1 - rest / 0.5) : 1),
+    /** How big to draw one: the networks grow up as they learn. */
+    size: (i: number) => (watching ? 0.6 + (0.4 * i) / ghosts.length : 1),
     /** Who is who, for as long as they move. */
     get names(): { of: Actor; text: string }[] {
       if (phase === "leave" || phase === "ended") return [];
@@ -205,7 +221,7 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
     },
     /** Whether anything moves by itself just now. */
     get moving() {
-      return phase === "hop" || phase === "leave" || phase === "run" || (phase === "over" && (watching ? rest < 1.2 : you.after < 3.6 || (!ghosts[0].time && steps * STEP < 40)));
+      return phase === "hop" || phase === "leave" || phase === "run" || (phase === "over" && (watching ? rest < 1.2 : you.after < 4.6 || (!ghosts[0].time && steps * STEP < 40)));
     },
     /** The letter a press would catch, to mark it. */
     get next() {
@@ -216,7 +232,12 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
       if (!watching && phase !== "hop" && phase !== "leave") s.x += (a === you ? ASIDE.you : ASIDE.ai) * Math.max(0, 1 - (steps * STEP) / 0.6);
       else if (!watching && a !== you) s.x += ASIDE.ai;
       const at = map.at(s.x, s.y);
-      const m: Moment = { mode: s.mode, ...at, feet: map.at(s.x, s.y + HIPS).y, hand: at, dir: s.dir ?? 1, lean: 0, flip: s.flip ?? 0, twist: 0, flight: s.flight ?? 0, swing: 0, tucked: s.tucked ?? false, landing: s.landing ?? false, since: s.since ?? 0, look: s.look ?? 0 };
+      const m: Moment = { mode: s.mode, ...at, feet: map.at(s.x, s.y + HIPS).y, hand: at, dir: s.dir ?? 1, lean: 0, flip: s.flip ?? 0, twist: 0, flight: s.flight ?? 0, swing: 0, tucked: s.tucked ?? false, landing: s.landing ?? false, since: s.since ?? 0, look: s.look ?? 0, act: s.act, face: s.face, mark: s.act ? s.act.mark : s.mark };
+      if (s.act) {
+        m.x += s.act.x * map.tall;
+        m.y -= s.act.y * map.tall;
+        m.feet -= s.act.y * map.tall;
+      }
       if (s.mode === "swing") {
         const h = letters[a.run.hook];
         const hook = map.at(h.hook, h.top);
@@ -231,7 +252,7 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
       return m;
     },
     /** The line in its hand, or null. */
-    line: (a: Actor, map: Map) => (phase !== "leave" && a.run.hook >= 0 ? { ...map.at(letters[a.run.hook].hook, letters[a.run.hook].top), out: a.out } : null),
+    line: (a: Actor, map: Map) => (phase !== "leave" && a.run.hook >= 0 && a.run.state !== "across" ? { ...map.at(letters[a.run.hook].hook, letters[a.run.hook].top), out: a.out } : null),
   };
 };
 export type Game = ReturnType<typeof makeGame>;

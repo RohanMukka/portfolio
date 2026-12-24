@@ -9,7 +9,7 @@ const Play = lazy(() => import("./Play"));
 // (Play.tsx), which come once Runner is there to play.
 const Skyline = () => {
   const box = useRef<HTMLDivElement>(null);
-  const stage = useRef<Stage>({ game: null, makeMap: null, where: () => ({ x: 0, y: 0 }), wake: () => {}, onFrame: () => {} });
+  const stage = useRef<Stage>({ game: null, makeMap: null, where: () => ({ x: 0, y: 0 }), wake: () => {}, dare: () => {}, onFrame: () => {} });
   const [near, setNear] = useState(false);
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
