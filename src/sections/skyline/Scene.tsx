@@ -638,7 +638,9 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       };
 
       const watch = new IntersectionObserver(
-        ([entry]) => {
+        (entries) => {
+          // A busy page hands over several at once: the last is how it is now.
+          const entry = entries[entries.length - 1];
           seen = entry.isIntersecting;
           // There's one of him on the page: here he waits until he has left
           // the section above, and there until he has left the city.
