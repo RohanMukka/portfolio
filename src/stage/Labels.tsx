@@ -171,6 +171,8 @@ const SKILLS = [
   { name: "Infrastructure", detail: "Docker · K8s · AWS · GCP" },
   { name: "Models", detail: "PyTorch · TensorFlow · NLP" },
 ];
+/** From its layer to the end of the longest tag, in pixels. */
+const SKILL_WIDTH = 200;
 
 const SkillLabels = () => {
   const boxRef = useRef<HTMLDivElement>(null);
@@ -187,8 +189,10 @@ const SkillLabels = () => {
           const tag = tagRefs.current[i];
           if (!tag) return;
           tag.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
-          // A layer's tag arrives as the layer locks into place.
-          tag.style.opacity = stageState.layers[i].toFixed(2);
+          // A layer's tag arrives as the layer locks into place, and is gone
+          // before the drifting stack would take it off the window.
+          const room = Math.min(1, Math.max(0, (window.innerWidth - p.x - SKILL_WIDTH) / 24));
+          tag.style.opacity = (stageState.layers[i] * room).toFixed(2);
         });
       }),
     [],
