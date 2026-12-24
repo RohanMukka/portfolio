@@ -547,6 +547,16 @@ html[data-motion="paused"] .scroll-cue {
   overflow: visible;
 }
 
+/* A word NexusRAG's search was asked for. */
+mark.found {
+  padding: 0.05em 0.2em;
+  margin: 0 -0.1em;
+  border-radius: 0.25em;
+  background: var(--accent-dim);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
 /* Under Runner's feet on SafeFlow's pitch. */
 .pitch-shadow {
   position: absolute;
