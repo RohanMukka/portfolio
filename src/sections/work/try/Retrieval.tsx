@@ -16,6 +16,7 @@ const ANSWERS = [
 const Retrieval = () => {
   const [found, setFound] = useState(false);
   const [answer, setAnswer] = useState(ANSWERS[0]);
+  const [asked, setAsked] = useState(false);
   const onFound = useCallback(() => setFound(true), []);
   const { supported } = checkAnswer(answer.text, SOURCE);
   const verdict = supported ? "Supported" : "Not supported";
@@ -28,13 +29,16 @@ const Retrieval = () => {
       href="https://github.com/RohanMukka/NexusRAG/blob/15f7673f9ce9f3fd1229030c5680d2894afaa497/backend/app/services/hallucination.py#L51"
     >
       <Pages onFound={onFound} />
-      <div inert={!found} className={`transition-[opacity,translate] duration-700 ${found ? "" : "opacity-0 translate-y-3"}`}>
+      <div data-act={!asked ? "haul" : answer === ANSWERS[0] ? "truth" : "opposite"} inert={!found} className={`transition-[opacity,translate] duration-700 ${found ? "" : "opacity-0 translate-y-3"}`}>
         <p className="mt-3 text-[15px] leading-relaxed text-primary-secondary">
           <span className="text-accent">Source:</span> {SOURCE}.
         </p>
         <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="An answer to check">
           {ANSWERS.map((a) => (
-            <button key={a.label} type="button" aria-pressed={answer === a} onClick={() => setAnswer(a)} className={chip(answer === a)}>
+            <button key={a.label} type="button" aria-pressed={answer === a} onClick={() => {
+                setAnswer(a);
+                setAsked(true);
+              }} className={chip(answer === a)}>
               {a.label}
             </button>
           ))}

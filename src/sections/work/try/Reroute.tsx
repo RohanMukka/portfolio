@@ -166,7 +166,7 @@ const Reroute = () => {
       file="main.py"
       href="https://github.com/RohanMukka/SafeFlow/blob/843e2d4fdf10aaf857a972b7f4b9eb701eee086f/server/main.py#L379"
     >
-      <div ref={box} className="relative mt-4 pt-[72px]">
+      <div ref={box} data-act={!to ? "arrive" : !refused ? "safe" : to.constraint === "VIP only" ? "doorman" : "closed"} className="relative mt-4 pt-[72px]">
         <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true" />
         <div className="grid items-start grid-cols-4 gap-2.5 md:gap-3">
           {GATES.map((g) => {

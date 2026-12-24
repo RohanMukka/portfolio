@@ -57,6 +57,7 @@ const ReviewChart = () => {
   const [layout, setLayout] = useState<ChartLayout | null>(null);
   const [step, setStep] = useState(0);
   const stepNow = useRef(0);
+  const [rains, setRains] = useState(0);
   const theme = useTheme();
   const now = STEPS[step];
 
@@ -173,6 +174,7 @@ const ReviewChart = () => {
   const again = () => {
     go(-1, 0);
     setStep(0);
+    setRains(rains + 1);
     run();
   };
 
@@ -194,8 +196,10 @@ const ReviewChart = () => {
         ))}
       </div>
 
+      {/* data-act: what Runner reacts to (src/runner/scenes/work.ts). */}
       <div
         ref={box}
+        data-act={step === 0 ? `rain ${rains}` : ["", "gust", "bat"][step]}
         role="img"
         aria-label={
           step === 0
