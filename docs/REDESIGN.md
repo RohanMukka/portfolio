@@ -732,6 +732,14 @@ after every step.
   - Contact: the ring is a hamster wheel, then he lives in a mailbox beside the form. He covers his eyes, still, while anyone types.
   - The city: the mailbox rattles and shoots him out, the first time flat into the M. The AI is a blue Runner with an antenna, and falls asleep on the last A if he has to wait. The younger networks are smaller.
   - Between sections (`src/runner/travel.ts`): parachute, skateboard, somersault, a ring that throws him, a skydive; always a balloon on the way back up. A menu jump takes him away and brings him in late, out of breath.
+- **Third pass over the whole site (2026-12-24, asked for by the owner; waiting for the owner's review)**
+  - About says what the current job is: the intro names it, and its step has the résumé's facts (35,000+ people served, SQL report latency cut by 40%).
+  - Skills follows the résumé of 2026-12-23. The sentence names FastAPI, Kafka, Airflow and PyTorch instead of Angular, Firebase and Jenkins, and the lists under it are the résumé's. Each new name has its joke in `skillPuns.ts`: two laps before anyone looks, a beetle on its back, an umbrella in the wind, the Statue of Liberty.
+  - Contact: he drops in beside the words and rolls round the ring's inside to its foot. On phones "Available for work" sits under the ring, not on it.
+  - The city makes its Runner only once the page stands still or the city shows, so scrolling to Contact no longer hitches.
+  - Scrolled past in the middle of something, he flies off with the page (`missedRing` in `travel.ts`, `thrown` in `director.ts`) instead of hanging in front of the form or vanishing.
+  - The menu's Contact link stops with the whole ring in the window, and he lands in it there.
+  - Left alone on purpose: Runner's acts beside the projects start with their boxes, because the two are one scene.
 - **Runner in About and Skills** is one journey (`src/runner/journey.ts`), shared by `scenes/about.ts` and `scenes/skills.ts`; what he does at each stop is in `journeyAbout.ts` and `journeySkills.ts`.
   - The scroll picks where he should be; he gets there on his own time and is still within 4.5 seconds.
   - `ringPoint()` copies the Skills stack's radius, spacing and tilt from `stack()` in `src/stage/particles.ts` and its view from `src/stage/world.ts`. Change them together.
