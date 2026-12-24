@@ -4,6 +4,7 @@ import { isSoftwareRendering } from "../lib/rendering";
 import { PHONE } from "../lib/breakpoints";
 import { currentTheme } from "../lib/theme";
 import type { Stage as StageApi } from "./scene";
+import { runnerAt } from "../runner/events";
 import { wakeStage } from "./store";
 
 export const loadStage = () => import("./scene");
@@ -67,7 +68,7 @@ const WebGLStage = () => {
         };
         // Holding the mouse button down strengthens the pointer's pull.
         const onDown = (e: PointerEvent) => {
-          if (e.pointerType === "mouse" && e.button === 0) s.setPress(true);
+          if (e.pointerType === "mouse" && e.button === 0 && !runnerAt(e.clientX, e.clientY)) s.setPress(true);
         };
         const onUp = () => s.setPress(false);
         window.addEventListener("pointermove", onMove, { passive: true });

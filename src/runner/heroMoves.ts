@@ -181,7 +181,7 @@ const windmill = (angle: number, tip: number): Pose => {
 };
 
 // Legs at a sprint, going nowhere.
-const sprint = (angle: number): Pose => {
+export const sprint = (angle: number): Pose => {
   const leg = (a: number) => ({ thigh: Math.sin(a) * 0.95, shin: Math.sin(a) * 0.5 - 0.75 - 0.45 * Math.cos(a) });
   const l = leg(angle);
   const r = leg(angle + Math.PI);

@@ -47,6 +47,17 @@ Yaw turns him towards +x: 0 faces the visitor, 1 is nearly side on, facing
 right. Poses are in his own space, before yaw, pitch and roll. The footer isn't
 a scene: it draws him in among its letters and uses `borrowRunner(ready)`.
 
+## Playing with him
+
+`play/` is what a visitor can do with him; a scene needn't know of it.
+
+- A press on him that moves (5 px) picks him up; a short one is still `poke`. Links, buttons and fields under him come first.
+- `index.ts` is how he swings, flies, lands and is steered. Everything there is in his heights and seconds. While it's on, `director.ts` draws what it says and no scene is asked.
+- `level.ts` reads what there is to stand on from the page: lines of headings, the first line of other text, buttons, boxes, pictures, and the letters of the hero's name.
+- `keys.ts`: the arrow keys (or WASD and Space) are his only after left or right while he's out of his scene, or the button after the skip link. Escape, the wheel or going into a field gives them back.
+- Alone for 8 s (12 when steered), or scrolled away from, he flies off and the section's scene has him again. Landed in front of words, he runs clear of them at once.
+- `Drawn.pin` puts a place on him at a point of the window, whatever his pose.
+
 ## Looking at it
 
 `npm run dev`, then `/?runner=hero` shows only that scene (development only;

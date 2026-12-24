@@ -11,14 +11,16 @@ type Mode = "default" | "link" | "label" | "text";
 // inside data-cursor-hint="…" shows a small hint beside the ring; text
 // fields get the system caret.
 const read = (target: EventTarget | null, x: number, y: number): { mode: Mode; label: string; hint: string } => {
+  // With Runner in hand there's nothing else to point at.
+  if (document.documentElement.hasAttribute("data-holding")) return { mode: "link", label: "", hint: "" };
   const el = target instanceof Element ? target : null;
   if (!el) return { mode: "default", label: "", hint: "" };
   if (el.closest("input, textarea, select, [contenteditable='true']")) return { mode: "text", label: "", hint: "" };
   const labelled = el.closest<HTMLElement>("[data-cursor]");
   if (labelled) return { mode: "label", label: labelled.dataset.cursor ?? "", hint: "" };
   if (el.closest("a, button, [role='button'], label, summary")) return { mode: "link", label: "", hint: "" };
-  // Runner takes no clicks from the page, but can be poked.
-  if (runnerAt(x, y)) return { mode: "link", label: "", hint: "" };
+  // Runner takes no clicks from the page, but can be poked and picked up.
+  if (runnerAt(x, y)) return { mode: "link", label: "", hint: "Drag me" };
   return { mode: "default", label: "", hint: el.closest<HTMLElement>("[data-cursor-hint]")?.dataset.cursorHint ?? "" };
 };
 

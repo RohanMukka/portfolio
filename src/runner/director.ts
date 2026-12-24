@@ -12,6 +12,10 @@ import { onCovered, stageState } from "../stage/store";
 import { onRunner, onTold } from "./events";
 import { makeExtras, type Mark } from "./extras";
 import type { Face, Mount, PropUse, RunnerFigure } from "./figure";
+import { makePlay, type Seen } from "./play";
+import { hands } from "./play/hands";
+import { makeHint } from "./play/hint";
+import { keyboard } from "./play/keys";
 import type { Pose, Vec3 } from "./poses";
 
 export type SceneId = "hero" | "work" | "about" | "skills" | "credentials" | "contact" | "footer";
@@ -30,6 +34,8 @@ export type Drawn = {
   /** His soles, his right hand on the line, what he sits on, or his hips,
       which is where he turns and always the middle of his canvas. */
   anchor: "feet" | "grip" | "seat" | "hips";
+  /** Instead of the anchor: this place on him is at x, y (play/). */
+  pin?: { at: Mount; offset?: Vec3 };
   /** His standing height in CSS pixels, the same for the whole scene. */
   height: number;
   /** Radians about his hips: yaw towards +x, roll clockwise on the screen,
@@ -61,6 +67,8 @@ export type Drawn = {
   /** The side of his canvas in CSS pixels, if a prop needs more than 360.
       Up to 560, and for as short a time as will do. */
   room?: number;
+  /** 0 to 1, how far his limbs hang by their own weight and not the pose. */
+  limp?: number;
   /** Nothing changes without new input: stop drawing. */
   settled: boolean;
 };
@@ -254,7 +262,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     f.face(d.face ?? "calm");
     f.turn(d.yaw, d.pitch, d.roll);
     const place = () => {
-      const g = d.anchor === "grip" ? f.grip() : { x: 0, y: d.anchor === "seat" ? f.seat() : d.anchor === "feet" ? f.sole() : 0 };
+      const g = d.pin ? f.spot(d.pin.at, d.pin.offset) : d.anchor === "grip" ? f.grip() : { x: 0, y: d.anchor === "seat" ? f.seat() : d.anchor === "feet" ? f.sole() : 0 };
       return { x: d.x - g.x, y: d.y - g.y };
     };
     let at = place();
@@ -374,9 +382,34 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     return true;
   };
 
+  // ---- in a visitor's hands (play/) ----
+
+  const play = makePlay(() => wake());
+  const hint = makeHint(layer);
+  let pointer: Point | null = null;
+  const seen = (): Seen => ({ ...body!, roll: last!.roll ?? 0, pose: last!.pose, yaw: last!.yaw, spot: figure!.spot });
+  /** Where he is in the visitor's hands; null once they're done with him. */
+  const played = (dt: number, by: number): Drawn | null => {
+    if (borrower) play.leave();
+    const d = still() || !allowed() || !body ? null : play.update(dt, by, seen(), pointer);
+    hint.show(d ? play.hint : null, body?.x ?? 0, body?.y ?? 0, d?.height ?? 0);
+    if (d) return d;
+    play.stop();
+    above = below = inside = null;
+    from = travel?.here() ?? from;
+    hide();
+    return null;
+  };
+
   /** One frame; true while there's more to come. */
   const step = (dt: number): boolean => {
     const asStill = still();
+    if (play.on) {
+      const by = window.scrollY - scrollY;
+      scrollY = window.scrollY;
+      const d = played(dt, by);
+      if (d) return show(d, dt, false) || !d.settled;
+    }
     let arrived = false;
     let placed = false;
     const next = choose();
@@ -485,18 +518,68 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
   wake = kick;
 
   const onMove = (e: PointerEvent) => {
-    if (e.pointerType !== "touch" && current && !leaving) kick();
+    if (e.pointerType !== "touch") pointer = { x: e.clientX, y: e.clientY };
+    if (e.pointerType !== "touch" && ((current && !leaving) || play.on)) kick();
   };
   /** Is this point of the window on him? */
   const on = (x: number, y: number) => !!body && Math.abs(x - body.x) < body.height * 0.3 && Math.abs(y - body.y) < body.height * 0.55;
   const onClick = (e: MouseEvent) => {
-    if (!current?.poke || leaving || still() || !on(e.clientX, e.clientY)) return;
+    if (still() || !on(e.clientX, e.clientY)) return;
     if (e.target instanceof Element && e.target.closest(CONTROLS)) return;
+    if (play.on) return play.poke(), kick();
+    if (!current?.poke || leaving) return;
     current.poke({ x: e.clientX, y: e.clientY });
     kick();
   };
-  const offClick = onRunner((x, y) => !!current?.poke && !leaving && !still() && on(x, y));
+  const offClick = onRunner((x, y) => !still() && on(x, y));
+  /** Out of whatever he was doing, for a visitor to play with. */
+  const taken = (): Seen | null => {
+    if (!body || !last) return null;
+    const s = seen();
+    if (!play.on) {
+      current?.exit(null);
+      from = current?.id ?? from;
+      current = crossing = null;
+      leaving = false;
+      thrown = 0;
+      scrollY = window.scrollY;
+    }
+    return s;
+  };
+  const steer = () => {
+    if (still() || stageState.covered || borrower) return;
+    const was = play.on;
+    const s = taken();
+    if (!s) return;
+    hint.learnt(1);
+    play.steer(was ? null : s);
+    kick();
+  };
+  const offKeys = keyboard({
+    ready: () => play.on && play.ready && !still() && !stageState.covered,
+    steering: () => play.steering,
+    start: steer,
+    press: (keys, jumped) => {
+      if (jumped) hint.learnt(2);
+      play.press(keys, jumped);
+      kick();
+    },
+    end: () => play.leave(),
+  });
+  const offHands = hands({
+    at: (x, y) => !!figure && !!last && !still() && !stageState.covered && on(x, y),
+    grab: (p) => {
+      const s = taken();
+      if (!s) return false;
+      play.grab(p, s);
+      kick();
+      return true;
+    },
+    move: (p) => (play.move(p), kick()),
+    drop: () => (play.drop(), kick()),
+  });
   const offTold = onTold((event) => {
+    if (event === "play") return steer();
     if (!current?.hear || leaving) return;
     current.hear(event);
     kick();
@@ -520,7 +603,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
   addEventListener("pointermove", onMove, { passive: true });
   addEventListener("click", onClick);
   document.addEventListener("visibilitychange", kick);
-  const offs = [offClick, offTold, onMotionPaused(onMotion), onCovered(kick)];
+  const offs = [offClick, offHands, offKeys, () => play.stop(), hint.dispose, offTold, onMotionPaused(onMotion), onCovered(kick)];
   kick();
 
   return () => {
