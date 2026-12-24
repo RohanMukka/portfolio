@@ -71,6 +71,7 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
 
   useModal(mobileOpen, menuBox, closeMenu);
 
+  // Out of the way of the footer's race, whose camera comes in close.
   return (
     <div ref={menuBox} {...(mobileOpen ? { role: "dialog", "aria-modal": true, "aria-label": "Menu" } : {})}>
       <motion.nav
@@ -80,7 +81,7 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
         animate={{ y: shown ? 0 : "-110%" }}
         transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
       >
-        <div className="nav-bar">
+        <div className="nav-bar transition-[translate,visibility] duration-500 in-data-racing:-translate-y-full in-data-racing:invisible">
           <motion.div className="absolute top-0 left-0 h-px w-full bg-accent origin-left" style={{ scaleX: progress }} />
           <div className="flex items-center justify-between gap-6 px-6 md:px-14 py-4">
             <a href="#" className="flex items-baseline gap-4 min-w-0">

@@ -9,7 +9,7 @@ import { motionPaused, onMotionPaused } from "../lib/motion";
 import { isSoftwareRendering } from "../lib/rendering";
 import { currentTheme } from "../lib/theme";
 import { onCovered, stageState } from "../stage/store";
-import { onRunner, onTold } from "./events";
+import { onRunner, onTold, tellRunner } from "./events";
 import { makeExtras, type Mark } from "./extras";
 import type { Face, Mount, PropUse, RunnerFigure } from "./figure";
 import { makePlay, type Seen } from "./play";
@@ -226,6 +226,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
           made.canvas.style.cssText = `position:absolute;left:0;top:0;width:${SIDE}px;height:${SIDE}px;display:none;will-change:transform`;
           layer.prepend(made.canvas);
           kick();
+          tellRunner("here");
         },
         (e) => console.error(e), // no Runner this visit; the page is whole without him
       );

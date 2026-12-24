@@ -209,6 +209,8 @@ export const makeGame = (kind: { race: number } | { watch: true }, from: { x: nu
       const ai = ghosts[0].time ? [] : [{ of: ghosts[0], text: "AI" }];
       return phase === "over" || phase === "hop" ? ai : [...ai, { of: you, text: "You" }];
     },
+    /** Whether the networks are being watched, rather than raced. */
+    watching,
     /** Whether to mark where it ends. */
     get racing() {
       return phase === "ready" || phase === "run";

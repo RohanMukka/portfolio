@@ -2,12 +2,15 @@ import React, { useEffect, useRef } from "react";
 import { motionPaused, onMotionPaused } from "../../lib/motion";
 import { scrollToTop } from "../../lib/smoothScroll";
 import { isSoftwareRendering } from "../../lib/rendering";
+import { whenIdle } from "../../lib/slices";
 import { useTheme } from "../../lib/theme";
 import { stageState } from "../../stage/store";
+import { makeBuildings, type Buildings } from "./buildings";
 import { buildCity } from "./city";
 import { borrowRunner } from "../../runner/director";
 import { LINE } from "../../runner/figure";
 import { makeCityRunner, type CityRunner, type Moment } from "./runner";
+import { FINISH_S, makeCamera } from "./camera";
 import { makeSwinger } from "./swinger";
 import type { Game, Map } from "./game";
 import { POSTED_S, boxAt, mailbox, play } from "../contact/mailbox";
@@ -29,15 +32,14 @@ const PARTY = ["#5c8dff", "#e0457b", "#ff7a3d", "#ffd257"];
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
-/** Once the page stands still, or `box` is in the window. Making a figure
-    holds the page up for a moment, which shows only while it scrolls. */
-const atRest = (box: HTMLElement) =>
+/** Once the page has stood still for this long, or `box` is in the window. */
+const atRest = (box: HTMLElement, ms: number) =>
   new Promise<void>((done) => {
     let timer = 0;
     const later = () => {
       clearTimeout(timer);
       if (box.getBoundingClientRect().top < innerHeight) return now();
-      timer = window.setTimeout(now, 160);
+      timer = window.setTimeout(now, ms);
     };
     const now = () => {
       removeEventListener("scroll", later);
@@ -46,6 +48,12 @@ const atRest = (box: HTMLElement) =>
     addEventListener("scroll", later, { passive: true });
     later();
   });
+
+/** The graphics card wouldn't build it: dots from here on. */
+let refused = false;
+/** The city's own life (traffic, windows, the eye) runs on this long after the
+    last thing the visitor does, and then slows to a stop. */
+const LIVELY_S = 6;
 
 /** What the game panel (Play.tsx) and the scene share. */
 export type Stage = {
@@ -59,6 +67,8 @@ export type Stage = {
   wake: () => void;
   /** The button is being looked at, or no longer. */
   dare: (yes: boolean) => void;
+  /** The race's finish, as a photo. */
+  onPhoto: (photo: HTMLCanvasElement) => void;
   /** Called with each drawn frame of a game. */
   onFrame: (game: Game) => void;
 };
@@ -67,7 +77,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
   const canvas = useRef<HTMLCanvasElement>(null);
   const theme = useTheme();
   // Where things had got to, kept when the size or the theme changes.
-  const reached = useRef({ risen: 0, crossed: false, splat: false, lit: new Set<number>() });
+  const reached = useRef({ risen: 0, crossed: false, splat: false, begun: false, lit: new Set<number>() });
 
   useEffect(() => {
     const el = canvas.current;
@@ -83,8 +93,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       const width = box.clientWidth;
       const height = box.clientHeight;
       if (!width || !height) return;
+      // Out of the way while the page is measured, or it would be measured too.
+      el.style.height = "0";
       const ratio = Math.min(2, window.devicePixelRatio || 1);
-      const city = buildCity(width, height, ratio, theme);
+      const solid = !refused && !isSoftwareRendering();
+      const city = buildCity(width, height, ratio, theme, !solid);
       const tall = Math.min(108, Math.max(56, height * 0.19));
       // Up to the window's top edge with the page scrolled to its end.
       const above = box.getBoundingClientRect().top + window.scrollY - (document.documentElement.scrollHeight - window.innerHeight);
@@ -92,10 +105,12 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       const post = boxAt();
       const upTo = post ? box.getBoundingClientRect().top - post.top + tall * 1.6 : 0;
       const sky = Math.ceil(Math.max(tall * 1.8, Math.min(600, Math.max(above, upTo))));
+      // Down to the page's end too: the street runs on under the footer.
+      const under = Math.round(Math.max(0, document.documentElement.scrollHeight - (box.getBoundingClientRect().bottom + window.scrollY)));
       el.width = Math.round(width * ratio);
-      el.height = Math.round((height + sky) * ratio);
+      el.height = Math.round((height + sky + under) * ratio);
       el.style.top = `${-sky}px`;
-      el.style.height = `${height + sky}px`;
+      el.style.height = `${height + sky + under}px`;
       const state = reached.current;
       const glow: number[] = city.towers.map((_, i) => (state.lit.has(i) ? 1 : 0));
       // What he sets off: dots shed at speed, windows lit as he passes, and
@@ -138,6 +153,10 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
 
       // He comes as pictures of himself, drawn beside this canvas.
       let figure: CityRunner | null = null;
+      let buildings: Buildings | null = null;
+      let idle = 0;
+      /** Where the pointer has the eye lean (-1 to 1 each way), and where it is. */
+      const lean = { x: 0, y: 0, atX: 0, atY: 0 };
       /** His still picture, where the browser has no WebGL at all. */
       let photo: HTMLImageElement | null = null;
       /** The AI's, one figure for each ghost in the game. */
@@ -153,9 +172,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         {
           // The city steps back around it, so its outline always reads.
           ctx.globalAlpha = faint || 1;
-          ctx.globalCompositeOperation = "destination-out";
-          for (let i = 0; i < 10; i++) ctx.drawImage(copy, left + Math.cos(i * 0.628) * tall * 0.045, top + Math.sin(i * 0.628) * tall * 0.045, f.side, f.side);
-          ctx.globalCompositeOperation = "source-over";
+          if (!solid) {
+            ctx.globalCompositeOperation = "destination-out";
+            for (let i = 0; i < 10; i++) ctx.drawImage(copy, left + Math.cos(i * 0.628) * tall * 0.045, top + Math.sin(i * 0.628) * tall * 0.045, f.side, f.side);
+            ctx.globalCompositeOperation = "source-over";
+          }
           ctx.drawImage(copy, left, top, f.side, f.side);
         }
         // Its line, from the near hand.
@@ -213,25 +234,31 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         ctx.textAlign = "center";
         ctx.lineJoin = "round";
         const ink = theme === "dark" ? "#ffffff" : "#001f5c";
-        const you = figure?.at;
+        // On the canvas as it's shown, so the words keep their size.
+        ctx.setTransform(ratio, 0, 0, ratio, 0, sky * ratio);
+        const tallest = m.tall * (camera.active ? camera.view.zoom : 1);
+        const you = figure && camera.on(figure.at);
+        const ground = camera.on({ x: 0, y: city.base }).y;
+        const past = (x: number, text: string) => (x > width ? `${text} →` : x < 0 ? `← ${text}` : text);
         const list: ({ text: string; x: number; y: number; ink: string } | null | undefined)[] = game.names.map(({ of, text }) => {
-          if (of === game.you) return you && { text, x: you.x, y: you.y - m.tall * 0.72, ink };
+          if (of === game.you) return you && { text, x: you.x, y: you.y - tallest * 0.72, ink };
           const which = game.ghosts.indexOf(of);
-          const at = ghosts[which]?.at;
+          const at = ghosts[which] && camera.on(ghosts[which]!.at);
           if (!at) return null;
-          const over = at.y - m.tall * 0.8 * game.size(which);
-          const under = at.y + m.tall * 0.62 + size;
-          const wide = m.tall * 0.42 + ctx.measureText(text).width / 2;
-          const on = (y: number, more = 0) => you && Math.abs(at.x - you.x) < wide + more && y > you.y - m.tall * 0.6 - more * 0.3 && y < you.y + m.tall * 0.62 + size + more;
+          const over = at.y - tallest * 0.8 * game.size(which);
+          const under = at.y + tallest * 0.62 + size;
+          const wide = tallest * 0.42 + ctx.measureText(text).width / 2;
+          const on = (y: number, more = 0) => you && Math.abs(at.x - you.x) < wide + more && y > you.y - tallest * 0.6 - more * 0.3 && y < you.y + tallest * 0.62 + size + more;
           // Back over its head only once there's room to spare.
           if (on(over)) low.add(of);
           else if (!on(over, size * 1.5)) low.delete(of);
           const y = low.has(of) ? under : over;
-          return on(y) || y > city.base + size * 1.6 ? null : { text, x: at.x, y, ink: theme === "dark" ? "#a9c4ff" : "#2b52d6" };
+          return on(y) || y > ground + size * 1.6 ? null : { text: past(at.x, text), x: at.x, y, ink: theme === "dark" ? "#a9c4ff" : "#2b52d6" };
         });
-        const end = city.towers[city.towers.length - 1];
-        const there = [you, ...ghosts.map((f) => f?.at)].some((at) => at && Math.abs(at.x - end.perch) < m.tall * 0.75 && at.y > end.top - m.tall * 1.1 && at.y < end.top + m.tall * 0.9);
-        if (game.racing && !there) list.push({ text: "Finish", x: end.perch, y: end.top - size * 0.9, ink });
+        const last = city.towers[city.towers.length - 1];
+        const end = camera.on({ x: last.perch, y: last.top });
+        const there = [you, ...ghosts.map((f) => f && camera.on(f.at))].some((at) => at && Math.abs(at.x - end.x) < tallest * 0.75 && at.y > end.y - tallest * 1.1 && at.y < end.y + tallest * 0.9);
+        if (game.racing && !there) list.push({ text: past(end.x, "Finish"), x: end.x, y: end.y - size * 0.9, ink });
         // Racing, two that meet step aside instead, the one ahead to the right.
         if (game.racing && game.names.length === 2 && list[0] && list[1]) {
           const [ai, you] = list as { text: string; x: number; y: number }[];
@@ -265,9 +292,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         }
       };
 
-      const draw = () => {
-        ctx.setTransform(ratio, 0, 0, ratio, 0, sky * ratio);
-        ctx.clearRect(0, -sky, width, height + sky);
+      /** How far a letter still is below its place, or above it (pixels). */
+      const sunk = (i: number) => (1 - ease(clamp01(state.risen * 1.7 - (i / city.towers.length) * 0.7))) * (city.base - city.towers[i].top + 4) + hop(i);
+      /** How much of a letter is lit up; it flickers when he lands on it. */
+      const lightOf = (i: number) => Math.max(glow[i], passing[i]) * (i === wave.tower && wave.age < 0.7 && Math.sin(wave.age * 61) * Math.sin(wave.age * 37) <= -0.15 ? 0.15 : 1);
+      const drawDots = () => {
         ctx.globalAlpha = clamp01(state.risen * 1.5);
         ctx.drawImage(city.behind, 0, 0, width, height);
         ctx.globalAlpha = 1;
@@ -276,9 +305,8 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         ctx.rect(0, 0, width, city.base);
         ctx.clip();
         city.towers.forEach((t, i) => {
-          const up = ease(clamp01(state.risen * 1.7 - (i / city.towers.length) * 0.7));
-          const down = (1 - up) * (city.base - t.top + 4) + hop(i);
-          if (up <= 0) return;
+          const down = sunk(i);
+          if (down > city.base - t.top + 3) return;
           const w = t.sprite.width / ratio;
           const h = t.sprite.height / ratio;
           const near = wave.age < WAVE_S && Math.min(Math.abs(t.left - wave.x), Math.abs(t.right - wave.x), t.left < wave.x && t.right > wave.x ? 0 : Infinity) < tall * 6;
@@ -289,8 +317,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
               ctx.drawImage(t.sprite, x * ratio, 0, wide * ratio, t.sprite.height, t.at[0] + x, t.at[1] + down + jolt(t.at[0] + x), wide, h);
             }
           } else ctx.drawImage(t.sprite, t.at[0], t.at[1] + down, w, h);
-          let light = Math.max(glow[i], passing[i]);
-          if (i === wave.tower && wave.age < 0.7) light *= Math.sin(wave.age * 61) * Math.sin(wave.age * 37) > -0.15 ? 1 : 0.15;
+          const light = lightOf(i);
           if (!light) return;
           ctx.fillStyle = city.lit;
           ctx.globalAlpha = light * 0.85;
@@ -298,6 +325,36 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
           ctx.globalAlpha = 1;
         });
         ctx.restore();
+      };
+      const camera = makeCamera(() => ({ width, height, base: city.base, sky, under, top: -box.getBoundingClientRect().top, tall: innerHeight }));
+      /** The canvas in the city's pixels, as the camera sees them. */
+      const through = () => {
+        const { x, y, zoom } = camera.active ? camera.view : { x: 0, y: -sky, zoom: 1 };
+        ctx.setTransform(ratio * zoom, 0, 0, ratio * zoom, -x * zoom * ratio, -y * zoom * ratio);
+      };
+      const drawBuildings = (b: Buildings) => {
+        const u = b.uniforms;
+        city.towers.forEach((_, i) => {
+          u.uLift.value[i] = sunk(i);
+          u.uGlowing.value[i] = lightOf(i);
+        });
+        u.uRise.value = ease(clamp01(state.risen * 1.3));
+        u.uWave.value.set(wave.x, wave.age, 1);
+        const him = figure && free && (stage.current.game || !runner.away()) ? figure.at : null;
+        u.uMan.value.set(him?.x ?? 0, city.base - (him?.y ?? 0), him ? 1 : 0);
+        // From high up as the city rises, down to the street.
+        b.eye.x = b.rest.x + (camera.active ? camera.eye.x * width * 0.62 : lean.atX * width * 0.2);
+        b.eye.y = b.rest.y * (1 + 2.6 * (1 - ease(state.risen)) + (camera.active ? camera.eye.y * 1.7 : 0.75 * lean.atY));
+        b.eye.z = b.rest.z * (1 - camera.eye.near);
+        b.draw(camera.active ? camera.view : undefined);
+      };
+
+      const draw = () => {
+        ctx.setTransform(ratio, 0, 0, ratio, 0, sky * ratio);
+        ctx.clearRect(0, -sky, width, height + sky + under);
+        through();
+        if (buildings) drawBuildings(buildings);
+        else if (!solid) drawDots();
         for (const d of shed) {
           ctx.globalAlpha = (1 - d.age / d.life) * 0.9;
           ctx.fillStyle = d.ink ?? (d.warm ? city.lit : city.tower);
@@ -338,6 +395,29 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         }
       };
 
+      /** The finish as it's drawn now, for the result to show. */
+      const takePhoto = (finish: { x: number; y: number }) => {
+        if (!buildings) return null;
+        const at = camera.on(finish);
+        const [w, h] = [Math.min(width, 520), 390];
+        const x = Math.min(width - w, Math.max(0, at.x - w / 2));
+        const y = at.y + sky - h * 0.52;
+        const photo = document.createElement("canvas");
+        photo.width = w * 2;
+        photo.height = h * 2;
+        const print = photo.getContext("2d")!;
+        const air = print.createLinearGradient(0, 0, 0, photo.height);
+        (theme === "dark" ? ["#0b0d2c", "#3a1c55"] : ["#f7f4ee", "#ecdcd0"]).forEach((c, i) => air.addColorStop(i, c));
+        print.fillStyle = air;
+        print.fillRect(0, 0, photo.width, photo.height);
+        for (const from of [buildings.canvas, el]) {
+          const k = from.width / width;
+          print.drawImage(from, x * k, y * k, w * k, h * k, 0, 0, photo.width, photo.height);
+        }
+        return photo;
+      };
+      let snapped: Game | null = null;
+
       let frame = 0;
       let before = 0;
       let seen = false;
@@ -356,13 +436,23 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         frame = 0;
         const { game } = stage.current;
         if (!seen || stageState.covered || (asStill() && !game)) return;
-        const dt = Math.min(0.04, (now - before) / 1000);
+        const passed = (now - before) / 1000;
+        const dt = Math.min(0.04, passed);
         before = now;
         let busy = false;
-        const to = Math.max(state.risen, arrived());
+        const to = solid && !buildings ? state.risen : Math.max(state.risen, arrived());
         if (to - state.risen > 0.0005) {
           state.risen = Math.min(to, state.risen + Math.max(dt * 0.12, (to - state.risen) * dt * 5));
           busy = true;
+        }
+        if (buildings) {
+          idle += Math.min(0.5, passed);
+          if (game) idle = 0;
+          const alive = clamp01(1 + (LIVELY_S - idle) / 2);
+          buildings.uniforms.uTime.value += dt * alive;
+          lean.atX += (lean.x - lean.atX) * (1 - Math.exp(-3 * dt));
+          lean.atY += (lean.y - lean.atY) * (1 - Math.exp(-3 * dt));
+          if (alive > 0 || Math.abs(lean.x - lean.atX) + Math.abs(lean.y - lean.atY) > 0.002) busy = true;
         }
         if (!game && state.risen > 0.8 && runner.away() && !state.crossed && figure && free) {
           const out = boxAt();
@@ -406,6 +496,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
               city.towers.forEach((t, i) => i % 2 && burst(t.perch, t.top, 26, 7, PARTY, 1.3));
             }
           }
+          const rival = game.ghosts.length === 1 && !game.ghosts[0].popped ? game.moment(game.ghosts[0], m) : null;
+          const last = city.towers[city.towers.length - 1];
+          const next = game.next >= 0 ? city.towers[game.next] : null;
+          if (buildings && !game.watching)
+            busy = camera.follow({ you: c, speed: speed * 30, rival, hook: next && { x: next.perch, y: next.top }, tall: m.tall, over: game.you.time ? game.you.after : -1, finish: { x: last.perch, y: last.top - m.tall * 0.4 } }, dt) || busy;
           if (game.ended) {
             stage.current.game = null;
             runner.rest();
@@ -418,7 +513,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
             }
             else if (f === undefined) {
               ghosts[i] = null; // on its way
-              makeCityRunner(m.tall, ratio, theme, true).then(
+              makeCityRunner(m.tall, Math.min(3, ratio * 1.4), theme, true).then(
                 (made) => {
                   if (stopped || !stage.current.game) {
                     delete ghosts[i];
@@ -432,6 +527,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
             }
           });
         }
+        if (!stage.current.game || stage.current.game.watching) busy = camera.rest(dt) || busy;
         if (!stage.current.game && ghosts.some(Boolean)) {
           ghosts.forEach((f) => f?.dispose());
           ghosts.length = 0;
@@ -468,6 +564,14 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         if (figure && stage.current.game && m) busy = figure.update(c, dt) || busy;
         else if (figure && !runner.away() && figure.update(runner.moment(), dt)) busy = true;
         draw();
+        document.documentElement.toggleAttribute("data-racing", camera.active && (game && !game.watching ? !game.you.time || game.you.after < FINISH_S + 0.4 : camera.view.zoom > 1.02));
+        const ran = stage.current.game;
+        if (ran && m && !ran.watching && ran.you.time && ran.you.after > 0.95 && snapped !== ran) {
+          snapped = ran;
+          const { perch, top } = city.towers[city.towers.length - 1];
+          const photo = takePhoto({ x: perch, y: top - m.tall * 0.4 });
+          if (photo) stage.current.onPhoto(photo);
+        }
         if (asStill() && !stage.current.game) return still();
         if (busy) frame = requestAnimationFrame(tick);
         else if (!stage.current.game && runner.on >= 0) {
@@ -506,6 +610,9 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       const onMove = (e: PointerEvent) => {
         if (asStill()) return;
         const { x, y, tower } = towerAt(e);
+        idle = 0;
+        lean.x = (x / width) * 2 - 1;
+        lean.y = 1 - (y / height) * 2;
         box.style.cursor = tower >= 0 ? "pointer" : "";
         clearTimeout(boredom);
         runner.rouse();
@@ -559,7 +666,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       box.addEventListener("pointermove", onMove);
       box.addEventListener("click", onClick);
       document.addEventListener("click", onTop, true);
-      window.addEventListener("scroll", kick, { passive: true });
+      const onScroll = () => {
+        idle = 0;
+        kick();
+      };
+      window.addEventListener("scroll", onScroll, { passive: true });
       const offMotion = onMotionPaused(followMotion);
 
       stage.current.wake = kick;
@@ -578,8 +689,30 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         if (state.crossed) runner.rest();
         draw();
       }
+      const build = async () => {
+        if (stopped) return;
+        // Seen, being quick matters more than being smooth.
+        const pace = box.getBoundingClientRect().top < innerHeight ? 24 : 4;
+        const made = await makeBuildings(city, sky, under, Math.min(1.5, ratio), theme, pace, () => stopped).catch(() => null);
+        if (!made && !stopped) {
+          refused = true;
+          start();
+        }
+        if (!made) return;
+        await made.ready().catch(() => undefined);
+        if (stopped) return made.dispose();
+        made.canvas.style.cssText = `position:absolute;left:0;top:${-sky}px;width:${width}px;height:${sky + height + under}px;pointer-events:none`;
+        box.insertBefore(made.canvas, el);
+        buildings = made;
+        if (asStill() && !stage.current.game) still();
+        else {
+          draw();
+          kick();
+        }
+      };
+      const built = solid ? build() : Promise.resolve();
       // About 1.4 times what the swinging counts as his height.
-      atRest(box).then(() => (stopped ? null : makeCityRunner(tall * 1.4, ratio, theme))).then(
+      built.then(() => whenIdle(400)).then(() => (stopped ? null : makeCityRunner(tall * 1.4, Math.min(3, ratio * 1.4), theme))).then(
         (f) => {
           if (!f) return;
           if (stopped) return f.dispose();
@@ -605,10 +738,14 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
 
       stop = () => {
         cancelAnimationFrame(frame);
+        document.documentElement.removeAttribute("data-racing");
         stopped = true;
         clearTimeout(boredom);
         giveBack?.();
         figure?.dispose();
+        buildings?.canvas.remove();
+        buildings?.dispose();
+        buildings = null;
         ghosts.forEach((f) => f?.dispose());
         ghosts.length = 0;
         figure = null;
@@ -616,7 +753,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         box.removeEventListener("pointermove", onMove);
         box.removeEventListener("click", onClick);
         document.removeEventListener("click", onTop, true);
-        window.removeEventListener("scroll", kick);
+        window.removeEventListener("scroll", onScroll);
         offMotion();
         stop = () => {};
       };
@@ -627,8 +764,12 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
     const resize = new ResizeObserver(() => {
       const next = `${box.clientWidth}x${box.clientHeight}`;
       if (next === size) return;
+      // The first time at once. Again (another size or theme) once nothing
+      // else is going on, if it's out of sight.
+      if (reached.current.begun) atRest(box, 900).then(() => !gone && start());
+      else start();
+      reached.current.begun = true;
       size = next;
-      start();
     });
     let gone = false;
     document.fonts.load('800 200px "Inter Tight"').finally(() => {
@@ -641,7 +782,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
     };
   }, [theme, stage, onReady]);
 
-  return <canvas ref={canvas} className="absolute left-0 w-full pointer-events-none" />;
+  return <canvas ref={canvas} className="absolute left-0 w-full h-0 pointer-events-none" />;
 };
 
 export default Scene;

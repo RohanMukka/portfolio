@@ -1,6 +1,6 @@
-// The footer's city: ROHAN MUKKA as towers of dots standing on the floor,
-// each letter pushed back towards one vanishing point, with plain blocks
-// behind. Drawn once per size and theme into sprites the scene moves.
+// The footer's city: where the letters of ROHAN MUKKA stand, as towers. The
+// graphics card builds them (buildings.ts); without one they're drawn here as
+// dots, once per size and theme, into sprites the scene moves.
 
 import type { Theme } from "../../lib/theme";
 
@@ -25,6 +25,7 @@ export type Tower = {
 };
 
 export type City = {
+  name: string;
   width: number;
   height: number;
   base: number;
@@ -41,22 +42,22 @@ const random = (seed: number) => () => {
   return seed / 2147483647;
 };
 
-const layer = (width: number, height: number, ratio: number) => {
+const layer = (width: number, height: number, ratio: number, read = false) => {
   const el = document.createElement("canvas");
   el.width = Math.max(1, Math.ceil(width * ratio));
   el.height = Math.max(1, Math.ceil(height * ratio));
-  const ctx = el.getContext("2d")!;
+  const ctx = el.getContext("2d", { willReadFrequently: read })!;
   ctx.scale(ratio, ratio);
   return { el, ctx };
 };
 
 // The more strokes a letter has, the lighter it's cut, so they stay apart;
 // lighter again on a phone, where a letter is a dozen dots across.
-const cut = (letter: string, small: boolean) => `${(small ? 560 : 780) - (letter === "M" ? 260 : letter === "N" ? 160 : 0)} 200px "Inter Tight", Inter, sans-serif`;
+export const cut = (letter: string, small: boolean) => `${(small ? 560 : 780) - (letter === "M" ? 260 : letter === "N" ? 160 : 0)} 200px "Inter Tight", Inter, sans-serif`;
 
 /** Where a letter's dots go: a grid of `cols` by `rows`, filled or not. */
 const rasterise = (letter: string, cols: number, rows: number, font: string) => {
-  const { ctx } = layer(cols, rows, 1);
+  const { ctx } = layer(cols, rows, 1, true);
   ctx.font = font;
   const m = ctx.measureText(letter);
   const w = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
@@ -67,7 +68,8 @@ const rasterise = (letter: string, cols: number, rows: number, font: string) => 
   return (x: number, y: number) => x >= 0 && y >= 0 && x < cols && y < rows && data[(y * cols + x) * 4 + 3] > 120;
 };
 
-export const buildCity = (width: number, height: number, ratio: number, theme: Theme): City => {
+/** `dots`: draws it all as dots too, for where buildings.ts can't. */
+export const buildCity = (width: number, height: number, ratio: number, theme: Theme, dots: boolean): City => {
   const colours = COLOURS[theme];
   const small = width < 700;
   const pitch = small ? 2.2 : Math.max(4, width / 380);
@@ -83,16 +85,16 @@ export const buildCity = (width: number, height: number, ratio: number, theme: T
   const next = random(20240801);
 
   // The floor's near rows and the plain blocks, behind everything.
-  const { el: behind, ctx: far } = layer(width, height, ratio);
+  const { el: behind, ctx: far } = dots ? layer(width, height, ratio) : layer(1, 1, 1);
   far.fillStyle = colours.back;
-  for (let row = 0; row < 7; row++) {
+  for (let row = 0; dots && row < 7; row++) {
     far.globalAlpha = 0.34 * (1 - row / 8) * colours.strength;
     for (let x = -width; x < width * 2; x += pitch * 6) {
       const [px, py] = back(x, base, row * 0.28);
       if (px > 0 && px < width) far.fillRect(px, py, dot * 1.6 / (1 + row * 0.2), dot * 0.8);
     }
   }
-  for (let x = width * 0.02; x < width * 0.97; ) {
+  for (let x = width * 0.02; dots && x < width * 0.97; ) {
     const w = width * (small ? 0.07 : 0.035) * (0.7 + next() * 0.9);
     const h = tallest * (0.35 + next() * 0.72);
     const [, floor] = back(0, base, 0.7);
@@ -133,13 +135,13 @@ export const buildCity = (width: number, height: number, ratio: number, theme: T
       const [bl] = back(x, base, depth);
       const [br] = back(x + w, base, depth);
       const from = Math.min(x, bl) - 2;
-      const { el: sprite, ctx } = layer(Math.max(x + w, br) + 2 - from, rows * pitch + pitch, ratio);
+      const { el: sprite, ctx } = dots ? layer(Math.max(x + w, br) + 2 - from, rows * pitch + pitch, ratio) : layer(1, 1, 1);
       ctx.translate(-from, -top);
 
       // The sides, going back from the letter's outline.
       ctx.fillStyle = colours.tower;
       const steps = small ? 5 : 9;
-      for (let k = steps; k > 0; k--) {
+      for (let k = steps; dots && k > 0; k--) {
         ctx.globalAlpha = (small ? 0.2 : 0.25) * (1 - k / (steps + 2)) * colours.strength;
         for (let r = 0; r < rows; r++) {
           for (let c = 0; c < cols; c++) {
@@ -151,7 +153,7 @@ export const buildCity = (width: number, height: number, ratio: number, theme: T
       }
       // The front: bright at its edges and towards the top, windows inside.
       const windows: [number, number][] = [];
-      for (let r = 0; r < rows; r++) {
+      for (let r = 0; dots && r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           if (!on(c, r)) continue;
           const edge = !(on(c - 1, r) && on(c + 1, r) && on(c, r - 1) && on(c, r + 1));
@@ -180,5 +182,5 @@ export const buildCity = (width: number, height: number, ratio: number, theme: T
     x += w + gap * unit;
   });
 
-  return { width, height, base, pitch, towers, behind, lit: colours.lit, tower: colours.tower };
+  return { name: NAME, width, height, base, pitch, towers, behind, lit: colours.lit, tower: colours.tower };
 };

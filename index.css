@@ -642,3 +642,11 @@ html[data-wave]::view-transition-new(root) {
     radial-gradient(circle, #000 4px, transparent 5px) 0 0 / 22px 22px intersect,
     radial-gradient(var(--at), #000 var(--wave), transparent calc(var(--wave) + 2px));
 }
+
+/* The race's photo finish, dropped onto the table. */
+@keyframes photo {
+  from {
+    opacity: 0;
+    transform: translate(-2rem, -3rem) rotate(-16deg) scale(1.15);
+  }
+}

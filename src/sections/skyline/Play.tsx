@@ -30,6 +30,26 @@ const PILL = "inline-flex items-center justify-center min-h-11 px-5 rounded-full
 const MAIN = `${PILL} bg-primary-text text-background hover:opacity-90`;
 const PLAIN = `${PILL} border border-primary-text/25 bg-background text-primary-text hover:border-accent hover:text-accent`;
 
+/** The finish, on paper. */
+const Photo = ({ photo, you, rival }: { photo: HTMLCanvasElement; you: number; rival: number }) => {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let made = "";
+    photo.toBlob((blob) => blob && setUrl((made = URL.createObjectURL(blob))), "image/jpeg", 0.9);
+    return () => URL.revokeObjectURL(made);
+  }, [photo]);
+  if (!url) return null;
+  return (
+    <figure className="hidden lg:block absolute right-full top-2 mr-6 w-64 -rotate-3 rounded-sm bg-[#fbfaf6] p-2.5 pb-3 text-left text-[#1b1c33] shadow-2xl motion-safe:animate-[photo_0.5s_cubic-bezier(0.2,1.4,0.4,1)]">
+      <img src={url} alt="Runner on the last A as the race ended" width={520} height={390} className="block w-full" />
+      <figcaption className="mt-2 flex items-baseline justify-between gap-2 text-xs">
+        <span className="font-semibold tabular-nums">You {s(you)}{rival ? ` · AI ${s(rival)}` : ""}</span>
+        <a href={url} download="photo-finish.jpg" className="underline underline-offset-2 hover:text-[#b9480c]">Save</a>
+      </figcaption>
+    </figure>
+  );
+};
+
 const did = (r: Outcome) => (r.time ? `across in ${s(r.time)}` : `still at the ${r.letter}`);
 
 /** What the watching showed, and the training it came from. */
@@ -74,6 +94,7 @@ const Learned = ({ rules, runs }: { rules: Rules; runs: Outcome[] }) => {
 const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: React.RefObject<HTMLDivElement | null>; onOpen: (open: boolean) => void }) => {
   const [view, setView] = useState<View>({ at: "closed" });
   const [said, setSaid] = useState("");
+  const [photo, setPhoto] = useState<HTMLCanvasElement | null>(null);
   const [failed, setFailed] = useState(false);
   const rules = useRef<Rules | null>(null);
   const [level, setLevel] = useState(0);
@@ -125,7 +146,7 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
           setSaid(won ? `You beat generation ${rivals[at].generation} in ${s(e.you)}.` : `Generation ${rivals[at].generation} won in ${s(e.rival)}. You took ${s(e.you)}.`);
           // Beaten: the next one up is picked, and the button says so.
           if (won) setLevel(Math.min(at + 1, rivals.length - 1));
-        }, 1100);
+        }, 1350);
       } else if (e.type === "watched") {
         setView({ at: "watched", runs: e.runs });
         setSaid(e.runs.map((r) => `Generation ${r.generation}: ${did(r)}.`).join(" "));
@@ -134,6 +155,8 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
     game.makeMap = makeMap;
     const made = makeGame(kind === "race" ? { race: Math.min(at, rivals.length - 1) } : { watch: true }, game.where(), hear);
     game.game = made;
+    setPhoto(null);
+    game.onPhoto = setPhoto;
     game.onFrame = (g) => {
       if (clock.current) clock.current.textContent = s(g.seconds);
     };
@@ -236,8 +259,9 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
         />
       )}
 
+      {/* Racing, in the top menu's place: it's out of the way by then. */}
       {busy && (
-        <div className="absolute inset-x-6 md:inset-x-14 top-3 flex items-center justify-between gap-4">
+        <div className={`absolute inset-x-6 md:inset-x-14 top-3 flex items-center justify-between gap-4 ${view.at === "race" ? "lg:fixed z-20" : ""}`}>
           <p className="text-base font-medium text-primary-text">
             {view.at === "race" ? (
               view.hint ? (
@@ -264,6 +288,7 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
 
       {(view.at === "result" || view.at === "watched") && (
         <div role="group" aria-label="Result" className="pointer-events-auto absolute left-1/2 top-1 -translate-x-1/2 w-[min(92vw,600px)] rounded-2xl border border-primary-text/15 bg-background p-5 md:p-6 text-center">
+          {view.at === "result" && photo && <Photo photo={photo} you={view.you} rival={view.rival} />}
           {view.at === "result" ? (
             <>
               <p className="text-xl md:text-2xl font-semibold tracking-tight text-primary-text">
