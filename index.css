@@ -1,4 +1,7 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./src");
+@source "./index.html";
+/* Words in the code that happen to be class names too. */
+@source not inline("{collapse,shadow,outline,transition,static,contents,resize,filter,container,blur,ring,table,ease-in,backdrop-filter,rounded,visible,shrink,grow,transform,start,end}");
 
 /* The site's fonts, served from public/fonts (Latin subsets from Google
    Fonts, SIL Open Font License): one variable file per family covers every
@@ -121,12 +124,9 @@
     --text-primary: #002366;
     --text-secondary: #003399d9; /* 6.76:1 on the paper (WCAG AA) */
     --text-tertiary: #003399b8; /* 4.82:1 */
-    --glass-bg: rgba(251, 250, 246, 0.82);
     --glass-border: rgba(0, 35, 102, 0.12);
-    --glass-shadow: rgba(0, 35, 102, 0.05);
     --surface-subtle: rgba(0, 35, 102, 0.04);
     --accent: #c45c26;
-    --accent-rgb: 196, 92, 38;
     --accent-dim: rgba(196, 92, 38, 0.15);
     --leak: #b42318; /* a result that can't be trusted: 5.8:1 on the paper */
     --card-fill: linear-gradient(180deg, rgba(253, 252, 249, 0.95) 0%, rgba(251, 250, 246, 0.74) 100%);
@@ -143,12 +143,9 @@
     --text-primary: #f8fafc;
     --text-secondary: #94a3b8;
     --text-tertiary: #718096; /* 4.92:1 on the dark background */
-    --glass-bg: rgba(15, 23, 42, 0.86);
     --glass-border: rgba(255, 255, 255, 0.1);
-    --glass-shadow: rgba(0, 0, 0, 0.5);
     --surface-subtle: rgba(255, 255, 255, 0.05);
     --accent: #f97316;
-    --accent-rgb: 249, 115, 22;
     --accent-dim: rgba(249, 115, 22, 0.2);
     --leak: #f87171; /* 7.2:1 on the dark background */
     --card-fill: linear-gradient(180deg, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.9) 100%);
