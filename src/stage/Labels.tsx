@@ -166,10 +166,10 @@ const WorkLabels = () => {
 // Skills: the stack's layers, top to bottom, as the layers of a system, each
 // with the tools from the Skills sentence it's built from.
 const SKILLS = [
-  { name: "Interfaces", detail: "React · Next.js · Angular" },
-  { name: "Services", detail: "Node.js · Firebase · SQL" },
+  { name: "Interfaces", detail: "React · Next.js · TypeScript" },
+  { name: "Services", detail: "FastAPI · Node.js · Kafka" },
   { name: "Infrastructure", detail: "Docker · K8s · AWS · GCP" },
-  { name: "Models", detail: "TensorFlow · scikit-learn · NLP" },
+  { name: "Models", detail: "PyTorch · TensorFlow · NLP" },
 ];
 
 const SkillLabels = () => {

@@ -9,7 +9,8 @@ import { knockRing, type Spot } from "./rings";
 import * as S from "./moves/skills";
 import type { Vec3 } from "./poses";
 
-type Act = { seconds: number; at: (t: number, hit: (when: number, speed: number) => void) => Bit };
+type Act = { seconds: number; /** `home`: how far round his ring he stands. */
+  at: (t: number, hit: (when: number, speed: number) => void, home: number) => Bit };
 const arc = (s: number) => 4 * clamp(s) * (1 - clamp(s));
 /** Rises, holds and falls again between two times. */
 const during = (t: number, a: number, b: number, ease = 0.2) => smooth(a, a + ease, t) * (1 - smooth(b - ease, b, t));
@@ -71,7 +72,7 @@ export const ACTS: Record<string, Act> = {
     },
   },
   // C, plus one, plus one more.
-  "C/C++": {
+  "C++": {
     seconds: 2.4,
     at: (t, hit) => {
       hit(0.75, 5);
@@ -109,18 +110,20 @@ export const ACTS: Record<string, Act> = {
       };
     },
   },
-  // Right angles only.
-  Angular: {
-    seconds: 2.6,
-    at: (t) => {
-      const beat = Math.floor((t - 0.1) / 0.45);
-      const L: Vec3[] = [[1, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1]];
-      const F: Vec3[] = [[0, 1, 0], [0, -1, 0], [-1, 0, 0], [0, 1, 0], [0, 1, 0]];
-      const K: Vec3[] = [[1, 0, 0], [1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 0, 1]];
-      const G: Vec3[] = [[0, -1, 0], [0, 1, 0], [0, -1, 0], [1, 0, 0], [0, -1, 0]];
-      if (beat < 0 || beat > 4) return { pose: B.STAND, yaw: 0.1 };
-      const m = ([x, y, z]: Vec3): Vec3 => [-x, y, z];
-      return { pose: stand(S.back(1, 0), S.left(L[beat], F[beat]), S.right(m(K[beat]), m(G[beat]))), yaw: beat === 4 ? Math.PI / 2 : 0, face: "calm" };
+  // Twice round the ring before anyone has seen him leave.
+  FastAPI: {
+    seconds: 2.4,
+    at: (t, hit, home) => {
+      hit(0.3, 4);
+      hit(1.35, 9);
+      if (t < 0.3) return { pose: add(S.sprint(t * 40), S.back(0.75, 0.65)), yaw: -home * (Math.PI / 180), face: "effort" };
+      if (t < 1.35) {
+        const deg = home + 720 * ((t - 0.3) / 1.05);
+        return { pose: S.sprint(t * 46), yaw: -deg * (Math.PI / 180), spot: { deg }, up: 0.03 * Math.abs(Math.sin(t * 46)), face: "effort" };
+      }
+      // The brakes.
+      const skid = 1 - smooth(1.35, 1.75, t);
+      return { pose: skid > 0.05 ? stand(S.back(0.9, -0.42), S.arms([0.8, 0.45, 0.3], [0.7, 0.6, 0.3]), { thighL: [0.15, -0.7, 0.7], shinL: [0.05, -0.9, 0.4], footL: [0.05, 0.5, 0.85] }) : S.TADA, yaw: 0.5, over: 0.12 * skid, face: skid > 0.05 ? "shocked" : "cool" };
     },
   },
   // Yes. Yes. Yes.
@@ -131,28 +134,28 @@ export const ACTS: Record<string, Act> = {
       return { pose: stand({ neck: [0, 0.98, 0.1 + 0.6 * nod], head: [0, 0.98, 0.75 * nod], chest: [0, 0.99, 0.12 * nod] }, S.left([0.45, -0.75, 0.5], [-0.1, 0.45, 0.88], [-0.1, 0.9, 0.4])), yaw: 0.25, face: "happy" };
     },
   },
-  // The floor is hot.
-  Firebase: {
-    seconds: 2.6,
+  // He wakes up on his back with too many legs.
+  Kafka: {
+    seconds: 3,
     at: (t, hit) => {
-      const hot = t > 0.1 && t < 2.2;
-      const a = t * 15;
-      if (hot) for (let i = 1; i < 10; i++) hit(0.1 + i * 0.21, 1.6);
-      const lift = (o: number) => Math.max(0, Math.sin(a + o));
+      hit(0.4, 5);
+      hit(2.65, 5);
+      const down = smooth(0.1, 0.4, t) * (1 - smooth(2.2, 2.6, t));
+      const a = t * 17;
+      const leg = (side: number, o: number): Vec3 => [side * (0.45 + 0.2 * Math.sin(a + o)), 0.25 * Math.cos(a + o) - 0.1, 0.95];
       return {
-        pose: hot
-          ? stand(S.arms([0.85, 0.3 + 0.3 * Math.sin(a), 0.2], [0.6, 0.75, 0.1]), {
-              thighL: [0.15, -0.95 + 0.9 * lift(0), 0.1 + 0.9 * lift(0)],
-              shinL: [0.05, -0.95, -0.3],
-              thighR: [-0.15, -0.95 + 0.9 * lift(Math.PI), 0.1 + 0.9 * lift(Math.PI)],
-              shinR: [-0.05, -0.95, -0.3],
-            })
-          : B.STAND,
-        yaw: 0.2,
-        up: hot ? 0.06 + 0.08 * Math.abs(Math.sin(a)) : 0,
-        face: hot ? "shocked" : "calm",
-        mark: hot ? "sweat" : undefined,
-        props: hot ? [{ id: "embers", at: "world", offset: [0, -0.52, 0], t, scale: during(t, 0.1, 2.2) }] : undefined,
+        pose: down > 0.3 ? stand({ uarmL: leg(1, 0), farmL: leg(0.3, 0.8), uarmR: leg(-1, 2), farmR: leg(-0.3, 2.9), thighL: leg(0.7, 4), shinL: leg(0.4, 5), thighR: leg(-0.7, 1), shinR: leg(-0.4, 2.2), head: [0, 0.8, 0.6] }) : t > 2.2 ? S.FLAIL : B.STAND,
+        yaw: 0.65,
+        pitch: -1.3 * down,
+        roll: 0.12 * Math.sin(t * 7) * down,
+        up: -0.33 * down + 0.45 * arc((t - 2.15) / 0.5),
+        face: t > 0.3 && t < 2.6 ? "shocked" : "calm",
+        props: [
+          { id: "arms", at: "chest", scale: 1.35 * during(t, 0.25, 2.5), offset: [0, -0.02, 0.05], turn: [1.2, 0, 0.3 * Math.sin(a)], t },
+          { id: "arms", key: "more", at: "hips", scale: 1.35 * during(t, 0.35, 2.5), offset: [0, 0.03, 0.05], turn: [1.3, 0, -0.3 * Math.sin(a + 1)], t },
+          { id: "antenna", at: "head", offset: [-0.06, 0.19, 0.02], turn: [0, 0, 0.55], scale: 1.9 * during(t, 0.25, 2.5), t: 0.35 * Math.sin(a) },
+          { id: "antenna", key: "other", at: "head", offset: [0.06, 0.19, 0.02], turn: [0, 0, -0.55], scale: 1.9 * during(t, 0.25, 2.5), t: 0.35 * Math.cos(a) },
+        ],
       };
     },
   },
@@ -187,15 +190,27 @@ export const ACTS: Record<string, Act> = {
   // Somebody's cloud: he sits on it.
   AWS: { seconds: 2.8, at: (t, hit) => riding(t, hit, false) },
   "Google Cloud": { seconds: 2.8, at: (t, hit) => riding(t, hit, true) },
-  // At your service.
-  Jenkins: {
-    seconds: 2.4,
-    at: (t) => {
-      const bow = during(t, 0.25, 1.9, 0.4);
+  // A bit of a breeze.
+  Airflow: {
+    seconds: 3,
+    at: (t, hit) => {
+      hit(2.42, 6);
+      const open = smooth(0.2, 0.4, t);
+      const lift = smooth(0.5, 1.5, t) * (1 - clamp((t - 1.85) / 0.55) ** 2);
+      const sway = Math.sin((t - 0.5) * 5) * lift;
+      const gone = t > 1.7;
+      const pose = t > 2.4 ? stand(S.right([-0.35, 0.3, 0.8], [0.05, 0.9, 0.35])) : gone ? add(S.FLAIL, S.right([-0.2, 0.98, 0.1], [-0.05, 1, 0.1])) : stand(S.right([-0.2, 0.98, 0.1], [-0.05, 1, 0.1]), S.left([0.75, -0.55 + 0.2 * sway, 0.2], [0.6, -0.5, 0.5]), lift > 0.05 ? { thighL: [0.12, -0.9, 0.35 * sway], shinL: [0.05, -0.8, -0.55], thighR: [-0.12, -0.92, -0.3 * sway], shinR: [-0.05, -0.85, -0.4] } : {});
+      const roll = 0.22 * sway;
+      const { hand } = B.reach(pose, 0.3, -roll, 0);
       return {
-        pose: stand(S.back(1 - 0.35 * bow, 0.85 * bow), { neck: [0, 1 - 0.4 * bow, bow], head: [0, 1 - 0.5 * bow, bow] }, S.legs([0.06, -1, 0], [0.02, -1, -0.03]), S.left([0.35, -0.6, 0.7], [-0.9, 0.05, 0.4]), S.right([-0.6, -0.7, -0.4], [0.7, -0.4, -0.55])),
-        yaw: 0.6,
-        face: "calm",
+        pose,
+        yaw: 0.3,
+        roll,
+        up: 0.95 * lift,
+        over: 0.2 * sway,
+        face: gone ? (t > 2.4 ? "angry" : "shocked") : lift > 0.05 ? "happy" : "calm",
+        mark: gone && t < 2.4 ? "!" : undefined,
+        props: [{ id: "umbrella", at: "world", offset: [hand.x, hand.y, 0.05], turn: [0, 0, -roll], scale: during(t, 0.02, 2.95, 0.15), t: open + smooth(1.65, 1.85, t) }],
       };
     },
   },
@@ -213,6 +228,24 @@ export const ACTS: Record<string, Act> = {
         face: "effort",
         mark: push > 0.5 ? "sweat" : undefined,
         props: [{ id: "crate", at: "world", offset: [-0.74, -0.2, 0], scale: 1.35 * push }],
+      };
+    },
+  },
+  // Give me your tired, your poor, your huddled tensors.
+  PyTorch: {
+    seconds: 3,
+    at: (t) => {
+      const lit = during(t, 0.25, 2.8, 0.25);
+      const pose = lit > 0.3 ? stand(S.back(1, -0.04), S.right([-0.3, 0.93, 0.18], [-0.06, 0.99, 0.12]), S.left([0.35, -0.85, 0.25], [-0.25, 0.25, 0.92]), S.legs([0.05, -1, 0.02], [0.02, -1, -0.03]), { head: [-0.1, 0.99, -0.12] }) : B.STAND;
+      const { hand } = B.reach(pose, 0.25, 0, 0);
+      return {
+        pose,
+        yaw: 0.25,
+        face: lit > 0.3 ? "cool" : "calm",
+        props: [
+          { id: "torch", at: "world", offset: [hand.x, hand.y - 0.04, 0.08], turn: [0, 0, 0.08], scale: lit, t },
+          { id: "book", at: "world", offset: [0.15, 0.07, 0.24], turn: [0.1, 0.5, -0.15], scale: lit },
+        ],
       };
     },
   },
@@ -398,5 +431,5 @@ export const pun = (dt: number, where: Spot | null): Bit | null => {
   const hit = (when: number, speed: number) => {
     if (where && before < when && since >= when) knockRing(where.layer, where.deg, speed);
   };
-  return { ...act.at(since, hit), busy: true };
+  return { ...act.at(since, hit, where?.deg ?? 0), busy: true };
 };

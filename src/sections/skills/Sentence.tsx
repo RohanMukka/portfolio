@@ -5,9 +5,9 @@ import { skillGroups } from "../../data/skills";
 // [Name|label] marks a technology (Name must match data/skills.ts); anything
 // after the closing bracket up to a space, like a comma, sticks to it.
 const TEXT =
-  "I write [Python], [Java], [TypeScript] and [C/C++|C++], build interfaces with [React.js|React], [Next.js] and [Angular], " +
-  "and back them with [Node.js], [Firebase] and [SQL]. I ship on [Docker], [Kubernetes], [AWS] and [Google Cloud], " +
-  "automate with [Jenkins] and [GitHub], and train models with [TensorFlow] and [Scikit-learn|scikit-learn] — " +
+  "I write [Python], [Java], [TypeScript] and [C++], build interfaces with [React.js|React] and [Next.js], " +
+  "and back them with [FastAPI], [Node.js], [Kafka] and [SQL]. I ship on [Docker], [Kubernetes], [AWS] and [Google Cloud], " +
+  "automate with [Airflow] and [GitHub], and train models with [PyTorch], [TensorFlow] and [Scikit-learn|scikit-learn] — " +
   "mostly around [NLP], [Gen AI] and [AI Infra|AI infrastructure].";
 
 const ICONS = new Map(skillGroups.flatMap((g) => g.items.map((i) => [i.name, i.icon] as const)));
@@ -79,7 +79,7 @@ export const SkillGroups = () => (
     {skillGroups.map((g) => (
       <div key={g.category}>
         <h3 className="hud text-accent mb-3">{g.category}</h3>
-        <p className="text-sm text-primary-secondary leading-relaxed">{g.items.map((i) => i.name).join(" · ")}</p>
+        <p className="text-sm text-primary-secondary leading-relaxed">{g.items.map((i) => i.name).join("\u00a0· ")}</p>
       </div>
     ))}
   </div>

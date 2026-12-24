@@ -11,7 +11,7 @@ const PAINT = [0.06, 0.86];
 // The 3D stack's layers, top to bottom, and the tool in the sentence whose
 // lighting up locks each one into place: the stage builds the stack as the
 // sentence is read.
-const LAYER_TOOLS = ['React.js', 'Node.js', 'Docker', 'TensorFlow'];
+const LAYER_TOOLS = ['React.js', 'FastAPI', 'Docker', 'PyTorch'];
 stageState.layerAt = LAYER_TOOLS.map((tool) => PAINT[0] + paintedAt(tool) * (PAINT[1] - PAINT[0]));
 
 const Skills = () => {

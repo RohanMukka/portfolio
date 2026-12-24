@@ -5,70 +5,88 @@ export interface SkillGroup { category: string; items: { name: string; icon?: st
 
 const icon = (slug: string) => `${import.meta.env.BASE_URL}icons/${slug}.svg`;
 
+// The résumé's lists, in its order, with what the projects also use.
 export const skillGroups: SkillGroup[] = [
   {
     category: "Languages",
     items: [
       { name: "Python", icon: icon("python") },
       { name: "Java", icon: icon("openjdk") },
-      { name: "C/C++", icon: icon("cplusplus") },
+      { name: "C++", icon: icon("cplusplus") },
+      { name: "Go" },
       { name: "JavaScript" },
-      { name: "SQL" },
-      { name: "Kotlin" },
-      { name: "HTML/CSS" },
       { name: "TypeScript", icon: icon("typescript") },
-      { name: "MATLAB" }
+      { name: "C#" },
+      { name: "SQL" },
+      { name: "Bash" },
+      { name: "PowerShell" }
     ]
   },
   {
-    category: "Developer Tools",
+    category: "AI and ML",
     items: [
-      { name: "GitHub", icon: icon("github") },
-      { name: "GitLab" },
-      { name: "Kubernetes", icon: icon("kubernetes") },
-      { name: "Docker", icon: icon("docker") },
-      { name: "AWS" },
-      { name: "PyCharm" },
-      { name: "Jenkins", icon: icon("jenkins") }
-    ]
-  },
-  {
-    category: "Frameworks/Tools",
-    items: [
-      { name: "React.js", icon: icon("react") },
-      { name: "Node.js", icon: icon("nodedotjs") },
-      { name: "Firebase", icon: icon("firebase") },
-      { name: "Google Cloud", icon: icon("googlecloud") },
+      { name: "PyTorch", icon: icon("pytorch") },
       { name: "TensorFlow", icon: icon("tensorflow") },
       { name: "Scikit-learn", icon: icon("scikitlearn") },
-      { name: "Angular", icon: icon("angular") },
-      { name: "Next.js", icon: icon("nextdotjs") }
-    ]
-  },
-  {
-    category: "Platforms",
-    items: [
-      { name: "Linux" },
-      { name: "Windows" },
-      { name: "Git" }
-    ]
-  },
-  {
-    category: "Concepts",
-    items: [
-      { name: "RESTful APIs" },
-      { name: "Fullstack" },
-      { name: "Machine Learning" },
+      { name: "XGBoost" },
       { name: "NLP" },
-      { name: "Security" }
+      { name: "Gen AI" },
+      { name: "LLMs" },
+      { name: "RAG" },
+      { name: "Hybrid Search (BM25)" },
+      { name: "SHAP" }
     ]
   },
   {
-    category: "Specialized Tech",
+    category: "MLOps",
     items: [
       { name: "AI Infra" },
-      { name: "Speech Audio" },
-      { name: "Gen AI" }
+      { name: "Model Evaluation" },
+      { name: "MLflow" },
+      { name: "Airflow", icon: icon("apacheairflow") }
+    ]
+  },
+  {
+    category: "Backend and web",
+    items: [
+      { name: "FastAPI", icon: icon("fastapi") },
+      { name: "Flask" },
+      { name: "Django" },
+      { name: "Spring Boot" },
+      { name: "Node.js", icon: icon("nodedotjs") },
+      { name: "React.js", icon: icon("react") },
+      { name: "Next.js", icon: icon("nextdotjs") },
+      { name: "REST APIs" },
+      { name: "gRPC" },
+      { name: "Kafka", icon: icon("apachekafka") },
+      { name: "Microservices" }
+    ]
+  },
+  {
+    category: "Cloud and DevOps",
+    items: [
+      { name: "AWS" },
+      { name: "Google Cloud", icon: icon("googlecloud") },
+      { name: "Firebase" },
+      { name: "Docker", icon: icon("docker") },
+      { name: "Kubernetes", icon: icon("kubernetes") },
+      { name: "GitHub", icon: icon("github") },
+      { name: "GitHub Actions" },
+      { name: "GitLab" },
+      { name: "CI/CD" },
+      { name: "Linux" }
+    ]
+  },
+  {
+    category: "Data and foundations",
+    items: [
+      { name: "PostgreSQL" },
+      { name: "Redis" },
+      { name: "Oracle" },
+      { name: "Data structures and algorithms" },
+      { name: "Distributed Systems" },
+      { name: "pytest" },
+      { name: "Agile/Scrum" }
     ]
   }
 ];
