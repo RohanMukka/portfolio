@@ -1,11 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import LiteStill from '../components/LiteStill';
 import Skyline from './skyline/Skyline';
+import { signals } from './contact/signals';
 import { motion, AnimatePresence, useScroll } from 'framer-motion';
 import { ArrowDown, Send, CheckCircle2, CircleAlert, ArrowUpRight, Copy, Check } from 'lucide-react';
 import { RevealLines } from '../components/SectionHeader';
 import { EMAIL, GITHUB_URL, LINKEDIN_URL, copyEmail } from '../lib/contact';
 import { RESUME_FILE, RESUME_URL } from '../lib/resume';
+
+// The mailbox Runner lives in: decoration, so it loads as the visitor gets near.
+const Mailbox = lazy(() => import('./contact/MailboxView'));
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -47,6 +51,18 @@ const FinalCTA = () => {
   const [formState, setFormState] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
   const [formData, setFormData] = useState({ name: '', email: '', subject: '', message: '' });
   const [copied, setCopied] = useState(false);
+  // The form's card keeps its height when the answer replaces the fields, so
+  // the page below it doesn't jump.
+  const [cardHeight, setCardHeight] = useState<number>();
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: '1500px 0px' });
+    watch.observe(gridRef.current!);
+    return () => watch.disconnect();
+  }, []);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // The letters finish rising by the time the heading's middle is 85% of the
   // way down the window, so wherever it comes to rest in view (centred in
@@ -57,6 +73,9 @@ const FinalCTA = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormState('sending');
+    setCardHeight(cardRef.current?.offsetHeight);
+    signals.setTyping(false); // the fields go without a blur
+    signals.play('sending', sendRef.current?.lastElementChild?.getBoundingClientRect());
     try {
       const response = await fetch(`https://formsubmit.co/ajax/${EMAIL}`, {
         method: 'POST',
@@ -74,12 +93,15 @@ const FinalCTA = () => {
       });
       if (response.ok) {
         setFormState('success');
+        signals.play('sent');
         setFormData({ name: '', email: '', subject: '', message: '' });
       } else {
         setFormState('error');
+        signals.play('failed');
       }
     } catch {
       setFormState('error');
+      signals.play('failed');
     }
   };
 
@@ -87,6 +109,7 @@ const FinalCTA = () => {
     // If the clipboard is blocked, the mailto link beside it still works.
     if (!(await copyEmail())) return;
     setCopied(true);
+    signals.play('copy');
     setTimeout(() => setCopied(false), 1800);
   };
 
@@ -120,7 +143,7 @@ const FinalCTA = () => {
           </motion.p>
         </div>
 
-        <div className="pb-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
+        <div ref={gridRef} className="relative pb-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
           <motion.div
             className="lg:col-span-6 flex flex-col gap-8"
             initial={{ opacity: 0, y: 20 }}
@@ -158,7 +181,7 @@ const FinalCTA = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-              <a href={RESUME_URL} download={RESUME_FILE} className="group inline-flex items-center gap-2 whitespace-nowrap min-h-11 px-5 rounded-full bg-primary-text text-background text-sm font-semibold hover:opacity-90 transition-opacity">
+              <a href={RESUME_URL} download={RESUME_FILE} onClick={(e) => signals.play('resume', e.currentTarget.lastElementChild?.getBoundingClientRect())} className="group inline-flex items-center gap-2 whitespace-nowrap min-h-11 px-5 rounded-full bg-primary-text text-background text-sm font-semibold hover:opacity-90 transition-opacity">
                 Download my resume
                 <ArrowDown size={16} className="transition-transform duration-300 group-hover:translate-y-0.5" aria-hidden="true" />
               </a>
@@ -181,7 +204,7 @@ const FinalCTA = () => {
             viewport={{ once: true, margin: '-10%' }}
             transition={{ duration: 0.8, ease: EASE, delay: 0.1 }}
           >
-            <div className="glass-card rounded-[22px] p-6 md:p-8">
+            <div ref={cardRef} style={{ minHeight: cardHeight }} className="glass-card rounded-[22px] p-6 md:p-8 flex flex-col justify-center">
               <AnimatePresence mode="wait">
                 {formState === 'success' || formState === 'error' ? (
                   <motion.div
@@ -207,6 +230,8 @@ const FinalCTA = () => {
                   <motion.form
                     key="form"
                     onSubmit={handleSubmit}
+                    onFocus={(e) => signals.setTyping((e.target as Element).matches('input, textarea'))}
+                    onBlur={() => signals.setTyping(false)}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
@@ -227,6 +252,9 @@ const FinalCTA = () => {
                       <textarea value={formData.message} onChange={(e) => setFormData({ ...formData, message: e.target.value })} required rows={4} placeholder="Hello, I'd like to talk about..." className={`${inputClass} resize-none`} />
                     </Field>
                     <button
+                      ref={sendRef}
+                      onPointerEnter={() => signals.aim(true)}
+                      onPointerLeave={() => signals.aim(false)}
                       disabled={formState === 'sending'}
                       className="w-full py-4 rounded-xl bg-primary-text text-background font-semibold flex items-center justify-center gap-2 group hover:bg-accent hover:text-white transition-colors disabled:opacity-70"
                     >
@@ -244,6 +272,11 @@ const FinalCTA = () => {
               </AnimatePresence>
             </div>
           </motion.div>
+          {near && (
+            <Suspense fallback={null}>
+              <Mailbox />
+            </Suspense>
+          )}
         </div>
       </div>
 
