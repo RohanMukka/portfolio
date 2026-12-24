@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Theme } from "../lib/theme";
+import { makeCloth } from "./cloth";
 import { makeVisor, type Face } from "./faces";
 import { loadModel } from "./model";
 import type { Bone, Pose, Vec3 } from "./poses";
@@ -20,8 +21,8 @@ export const LINE: Record<Theme, string> = { dark: "#9cc2ff", light: "#1d3fbf" }
 
 const TROUSERS = "#4a55c8";
 const LAMPS: Record<Theme, { room: number; key: number; cool: number; warm: number }> = {
-  dark: { room: 0.5, key: 1.9, cool: 4.6, warm: 2.2 },
-  light: { room: 0.42, key: 1.6, cool: 2.6, warm: 1.4 },
+  dark: { room: 0.23, key: 4.1, cool: 6.5, warm: 3.2 },
+  light: { room: 0.27, key: 3.6, cool: 3, warm: 1.6 },
 };
 const phys = (p: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial(p);
 /** The AI's in the footer's race: the same figure, all in blue light. */
@@ -36,6 +37,10 @@ const inks = (): Record<string, THREE.MeshPhysicalMaterial> => ({
   gloss: phys({ color: "#07070f", roughness: 0.22, clearcoat: 1 }),
   glow: phys({ color: "#000000", emissive: "#7fb2ff", emissiveIntensity: 3.2 }),
 });
+
+const STRAIGHT = new THREE.Quaternion();
+/** How deep the creases are in what's cloth. */
+const CREASED: Record<string, number> = { cloth: 1, clothD: 0.5, pants: 0.8 };
 
 // Things he can wear, hold or stand on: one file each in props/, found by
 // name. They load with the figure, so none of them pops in late.
@@ -116,6 +121,8 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   renderer.setPixelRatio(ratio);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.95;
+  // Asking the graphics card about each program holds the page up.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
 
   const scene = new THREE.Scene();
   await breathe();
@@ -130,10 +137,21 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
     scene.add(l);
     return l;
   };
-  const key = lamp("#fff1e0", 2.5, 4, 4);
+  const key = lamp("#fff5ea", 5, 4.6, 2.6);
   const cool = lamp("#7f98ff", -3.5, 2.5, -3);
   const warm = lamp("#ff8a3c", 3.5, 1.5, -3);
+  const cloth = makeCloth();
+  // His own shadow falls on him: the head's on his chest, an arm's on his side.
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -1.5, right: 1.5, top: 1.5, bottom: -1.5, near: 1, far: 12 });
+  key.shadow.radius = 3;
+  key.shadow.normalBias = 0.02;
+  key.shadow.bias = -0.0012;
   const setTheme = (name: Theme) => {
+    cloth.theme(name);
     const power = LAMPS[name];
     scene.environmentIntensity = power.room;
     key.intensity = power.key;
@@ -178,11 +196,14 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
       materials[ink].sheen = 0;
       materials[ink].emissive.set(colour).multiplyScalar(0.25);
     }
+  for (const [ink, material] of Object.entries(materials)) if (ink !== "glow") cloth.dress(material, CREASED[ink] ?? 0);
   const visor = makeVisor(model.parts.find((p) => p.ink === "gloss")!.shape, names.indexOf("head"), materials.gloss);
   for (const { ink, shape } of [...model.parts, { ink: "visor", shape: visor.shape }]) {
     const mesh = new THREE.SkinnedMesh(shape, materials[ink] ?? visor.material);
     if (ink === "visor") visor.shows(mesh);
     mesh.frustumCulled = false;
+    mesh.castShadow = ink !== "visor" && ink !== "glow";
+    mesh.receiveShadow = mesh.castShadow;
     body.add(mesh);
     mesh.bind(skeleton, new THREE.Matrix4());
   }
@@ -214,6 +235,9 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
     }
     const mine: Held = { prop: file.make(), holder: new THREE.Group() };
     mine.holder.add(mine.prop.object);
+    mine.prop.object.traverse((o) => {
+      if (o instanceof THREE.Mesh && ![o.material].flat().some((m) => m.transparent)) o.castShadow = o.receiveShadow = true;
+    });
     held.set(key, mine);
     return mine;
   };
@@ -224,6 +248,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   const weight = makeWeight(names, parents, rest, spans.map((s) => s.length()));
   const hung = bones.map(() => new THREE.Quaternion());
   let weighed = false;
+  const joints = cloth.joints.map(at);
   let tall = 1;
   const v = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -238,6 +263,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
     bones.forEach((bone, i) => bone.quaternion.copy((weighed ? hung : now)[i]));
     if (!weighed) bones[HEAD].quaternion.multiply(nodded);
     // A scene's own squash comes first.
+    joints.forEach((b, i) => cloth.bend(i, Math.min(1, bones[b].quaternion.angleTo(STRAIGHT) / 1.6)));
     const height = tall + (weighed ? weight.bob * Math.max(0, 1 - Math.abs(tall - 1) * 8) : 0);
     const wide = 1 / Math.sqrt(height);
     rolling.scale.set(wide, height, wide);
@@ -391,5 +417,15 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   }
   // Without holding the page up, where the browser can.
   await renderer.compileAsync(scene, camera);
+  await breathe();
+  // Once unseen, so what's left to make ready doesn't hold up his entrance;
+  // a piece at a time, since all of him at once stops the page for a moment.
+  const pieces = body.children.filter((o) => o instanceof THREE.SkinnedMesh);
+  for (const piece of pieces) {
+    for (const o of pieces) o.visible = o === piece;
+    renderer.render(scene, camera);
+    await breathe();
+  }
+  for (const o of pieces) o.visible = true;
   return figure;
 };

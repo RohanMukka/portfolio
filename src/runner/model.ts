@@ -36,6 +36,9 @@ const unpack = (file: ArrayBuffer): Model => {
     const shape = new THREE.BufferGeometry();
     shape.setAttribute("position", new THREE.BufferAttribute(place, 3));
     shape.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(file, at, points * 4), 4, true));
+    // The fourth number of each is how open to the light that point is.
+    const normals = new Int8Array(file, at, points * 4);
+    shape.setAttribute("shade", new THREE.BufferAttribute(new Uint8Array(points).map((_, i) => normals[i * 4 + 3] * 2), 1, true));
     at += points * 4;
     shape.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint8Array(file, at, points * 4), 4));
     at += points * 4;
