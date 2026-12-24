@@ -37,7 +37,7 @@ const Word = ({ unit, index, total, progress }: { unit: Unit; index: number; tot
 
   return (
     <>
-      <motion.span style={{ "--paint": paint, color: PAINTED } as MotionStyle} className={unit.tech ? "relative group inline-block" : "inline"} aria-hidden="true">
+      <motion.span style={{ "--paint": paint, color: PAINTED } as MotionStyle} data-tool={unit.tech} className={unit.tech ? "relative group inline-block" : "inline"} aria-hidden="true">
         {unit.tech ? (
           <>
             <span className="font-extrabold underline decoration-accent/60 decoration-2 underline-offset-[0.18em] cursor-default">
