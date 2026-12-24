@@ -2,6 +2,7 @@
 // the shared figure (src/runner) and where to set it among the letters.
 
 import { makeRunner, mix, POSES, swingAt, type Pose } from "../../runner/figure";
+import { motionPaused } from "../../lib/motion";
 import type { Theme } from "../../lib/theme";
 import type { Mark } from "../../runner/extras";
 import type { Face, PropUse } from "../../runner/figure";
@@ -121,6 +122,7 @@ export const makeCityRunner = async (tall: number, ratio: number, theme: Theme, 
       up += nodUp;
       across += nodSide;
       figure.nod(up, across);
+      const swinging = figure.weigh(motionPaused() ? 0 : dt, at.x / height, at.y / height, { legs: down ? (act?.sitting ? "sit" : "stand") : undefined, hanging: hang });
       const h = ((hang ? 1 : 0) - hanging) * near(m.mode === "swing" ? 14 : 9);
       const s = ((down || (m.landing && m.flight > 0.8) ? 1 : 0) - standing) * near(down ? 40 : 14);
       hanging += h;
@@ -137,7 +139,7 @@ export const makeCityRunner = async (tall: number, ratio: number, theme: Theme, 
       over.x = at.x + top.x;
       over.y = at.y + top.y;
       figure.draw();
-      return Math.max(moved, Math.abs(nodUp), Math.abs(nodSide)) > 0.0015 || Math.abs(turn) > 0.0008 || Math.abs(h) + Math.abs(s) > 0.0008 || (ai && Math.abs(bend) > 0.02);
+      return swinging || Math.max(moved, Math.abs(nodUp), Math.abs(nodSide)) > 0.0015 || Math.abs(turn) > 0.0008 || Math.abs(h) + Math.abs(s) > 0.0008 || (ai && Math.abs(bend) > 0.02);
     },
     dispose: figure.dispose,
   };

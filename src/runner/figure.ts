@@ -8,6 +8,7 @@ import type { Theme } from "../lib/theme";
 import { makeVisor, type Face } from "./faces";
 import { loadModel } from "./model";
 import type { Bone, Pose, Vec3 } from "./poses";
+import { makeWeight, type Weighing } from "./weight";
 
 export { mix, POSES, swingAt, type Bone, type Pose, type Vec3 } from "./poses";
 export type { Face } from "./faces";
@@ -45,9 +46,9 @@ export type Prop = {
 };
 const PROPS = import.meta.glob<{ make: () => Prop }>("./props/*.ts", { eager: true });
 
-/** Where a prop is held. A bone, from its start; a palm; "world", from his
-    hips, not turning with him. */
-export type Mount = Bone | "palmL" | "palmR" | "world";
+/** Where a prop is held. A bone, from its start; a palm; the top of his
+    backpack; "world", from his hips, not turning with him. */
+export type Mount = Bone | "pack" | "palmL" | "palmR" | "world";
 export type PropUse = {
   /** The file's name in props/. */
   id: string;
@@ -78,6 +79,12 @@ export type RunnerFigure = {
   /** How tall he is for a moment: 1 as he is, less squashed, more stretched.
       He stays as much of him. */
   squash: (tall: number) => void;
+  /** Lets his weight show, after everything above and once a frame: the
+      loose parts of him lag, swing past and settle as he moves. `x` and `y`
+      are where his hips are, in his heights, y down. What he holds or stands
+      on may have moved a little, so place him again after it. True while
+      anything still swings; dt 0 stops it all at once. */
+  weigh: (dt: number, x: number, y: number, how?: Weighing) => boolean;
   /** What his visor shows. */
   face: (face: Face) => void;
   /** Everything he has with him; what isn't in the list is put away. */
@@ -213,7 +220,11 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
 
   const world = bones.map(() => new THREE.Quaternion());
   const wanted = bones.map(() => new THREE.Quaternion());
-  const now = bones.map(() => new THREE.Quaternion()); // without the nod
+  const now = bones.map(() => new THREE.Quaternion()); // without the nod and his weight
+  const weight = makeWeight(names, parents, rest, spans.map((s) => s.length()));
+  const hung = bones.map(() => new THREE.Quaternion());
+  let weighed = false;
+  let tall = 1;
   const v = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const nodded = new THREE.Quaternion();
@@ -224,8 +235,12 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   const settled = () => {
     if (!stale) return;
     stale = false;
-    bones.forEach((bone, i) => bone.quaternion.copy(now[i]));
-    bones[HEAD].quaternion.multiply(nodded);
+    bones.forEach((bone, i) => bone.quaternion.copy((weighed ? hung : now)[i]));
+    if (!weighed) bones[HEAD].quaternion.multiply(nodded);
+    // A scene's own squash comes first.
+    const height = tall + (weighed ? weight.bob * Math.max(0, 1 - Math.abs(tall - 1) * 8) : 0);
+    const wide = 1 / Math.sqrt(height);
+    rolling.scale.set(wide, height, wide);
     rolling.updateMatrixWorld(true);
     loose.updateMatrixWorld(true);
   };
@@ -250,7 +265,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
     set: (pose, k = 1) => {
       let moved = 0;
       bones.forEach((_, i) => {
-        const d = pose[names[i]];
+        const d = pose[names[i] as Bone]; // the loose ones follow his chest
         const parent = parents[i] >= 0 ? world[parents[i]] : null;
         if (d) world[i].setFromUnitVectors(rest[i], v.set(...d).normalize());
         else if (parent) world[i].copy(parent);
@@ -260,6 +275,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
         moved = Math.max(moved, now[i].angleTo(wanted[i]) * k);
         now[i].slerp(wanted[i], k);
       });
+      weighed = false;
       stale = true;
       return moved;
     },
@@ -268,10 +284,26 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
       rolling.rotation.z = -roll;
       stale = true;
     },
-    squash: (tall) => {
-      const wide = 1 / Math.sqrt(tall);
-      rolling.scale.set(wide, tall, wide);
+    squash: (to) => {
+      tall = to;
       stale = true;
+    },
+    weigh: (dt, x, y, how = {}) => {
+      bones.forEach((_, i) => {
+        world[i].copy(now[i]);
+        if (i === HEAD) world[i].multiply(nodded);
+        if (parents[i] >= 0) world[i].premultiply(world[parents[i]]);
+      });
+      q.copy(rolling.quaternion).multiply(facing.quaternion);
+      const moving = weight.step(dt, x * TALL, -y * TALL, q, world, how);
+      weighed = dt > 0;
+      stale = true;
+      if (!weighed) return false;
+      bones.forEach((_, i) => {
+        hung[i].copy(world[i]);
+        if (parents[i] >= 0) hung[i].premultiply(q.copy(world[parents[i]]).invert());
+      });
+      return moving;
     },
     face: visor.face,
     props: (all) => {

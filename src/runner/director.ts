@@ -246,7 +246,10 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
   const hide = () => {
     onPage = false;
     body = null;
-    if (figure) figure.canvas.style.display = "none";
+    if (figure) {
+      figure.canvas.style.display = "none";
+      figure.weigh(0, 0, 0);
+    }
     extras.hide();
   };
 
@@ -271,6 +274,8 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     nodUp += (nod.up - nodUp) * k;
     nodSide += (nod.side - nodSide) * k;
     f.nod(nodUp, nodSide);
+    at = place();
+    const swinging = f.weigh(still() ? 0 : dt, at.x / d.height, at.y / d.height, { legs: d.anchor === "feet" ? "stand" : d.anchor === "seat" ? "sit" : undefined, hanging: d.anchor === "grip", limp: d.limp, held: d.pin?.at });
     at = place();
     f.props((d.props ?? []).map((p): PropUse => (p.at === "page" ? { ...p, at: "world", offset: [(p.offset[0] - at.x) / d.height, (at.y - p.offset[1]) / d.height, p.offset[2]] } : p)));
     f.draw();
@@ -299,7 +304,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
       const over = f.spot("head", [0, 0.24 + (d.markUp ?? 0), 0]);
       extras.mark(d.mark, at.x + over.x, at.y + over.y, d.height, !still());
     } else extras.mark(null);
-    return Math.abs(nod.up - nodUp) + Math.abs(nod.side - nodSide) > 0.005;
+    return swinging || Math.abs(nod.up - nodUp) + Math.abs(nod.side - nodSide) > 0.005;
   };
 
   const outside = (d: Drawn) => d.x < -d.height || d.x > innerWidth + d.height || d.y < -d.height * (d.anchor === "grip" ? 1.4 : 0.4) || d.y > innerHeight + d.height * 1.6;

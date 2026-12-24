@@ -50,7 +50,7 @@ const RUN = 4.2;
 const AWAY = 0.6;
 
 const GRIPS: Record<M.Hold, { at: Mount; offset: Vec3 }> = {
-  scruff: { at: "chest", offset: [0, 0.07, -0.09] },
+  scruff: { at: "pack", offset: [0, 0, 0] },
   handL: { at: "palmL", offset: [0, 0, 0] },
   handR: { at: "palmR", offset: [0, 0, 0] },
   footL: { at: "footL", offset: [0, -0.02, 0] },
