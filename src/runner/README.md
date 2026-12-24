@@ -18,7 +18,7 @@ default export. It's found and loaded by itself; nothing else needs a change.
 
 - `wants()` 0 to 1 from where the section is on screen; `enter`, `update(dt)` → `Drawn`, `exit`, `gone()`.
 - Read the section's box in `update`, so he moves with the page. Skip layout writes.
-- `height` is `runnerHeight(id)`, about 130 px for the hero and 100 px for About and Skills. It doesn't change during a scene.
+- `height` is `runnerHeight(id)`, about 130 px for the hero and 100 px for Skills. It doesn't change during a scene. In About the world's size decides it (`world.ts`).
 - He leaves by moving out of the window, never by fading. After 2.5 s, or once outside, he's taken away.
 - `settled: true` within 5 seconds of arriving or of the last input; then nothing runs. Scrolling, the pointer, resizing and the theme wake him by themselves, `wakeRunner()` does it for anything else.
 - `anchor`: `"feet"` (soles), `"grip"` (right hand, for hanging), `"seat"` (for `POSES.sit`) or `"hips"`.

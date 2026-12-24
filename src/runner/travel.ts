@@ -123,15 +123,6 @@ const windy = (t: number): { pose: Pose; face: Face; roll: number } => {
   }
   return { pose, face: "happy", roll: 0 };
 };
-// Sideways on the hairline, knees bent, arms out.
-const SURF = B.complete({
-  ...B.CROUCH,
-  hips: [0, 0.94, 0.33], spine: [0, 0.96, 0.28], chest: [0.1, 0.98, 0.18], neck: [0, 0.98, 0.1], head: [0, 1, 0],
-  uarmL: [0.96, 0.18, 0.12], farmL: [0.9, 0.4, 0.15], handL: [0.8, 0.55, 0],
-  uarmR: [-0.96, 0, -0.12], farmR: [-0.95, 0.25, 0], handR: [-0.9, 0.2, 0],
-  thighL: [0.55, -0.72, 0.42], shinL: [0.12, -0.96, -0.25],
-  thighR: [-0.55, -0.72, 0.42], shinR: [-0.12, -0.96, -0.25],
-});
 /** Under the parachute: both hands up on its strings. */
 const CANOPY = B.complete({
   ...B.HANG,
@@ -232,67 +223,40 @@ const bolt = (c: Context): Part => {
   };
 };
 
-/** From the wheels up to the deck. */
-const DECK = 0.07;
-/** The skateboard under him, or `off` on its own (0 to 1). */
-const board = (c: Context, off = 0): Partial<Now> => {
-  const { sole } = B.reach(c.now.pose, c.now.yaw, -c.now.roll, 0);
-  return { props: [{ id: "board", at: "world", offset: [off * 0.5, sole - DECK - off * 1.2, 0], turn: [0, 0, -c.now.roll - off * 7] }] };
-};
-
-/** Off Work's last card, along About's hairline, and off the end of it. */
-const slide = (c: Context): Part => {
-  const rule = () => document.querySelector("#about header")?.getBoundingClientRect() ?? null;
-  let v = 0;
-  let vx = 0;
+/** Off Work's last card and down onto About's world, growing to his size there:
+    a somersault if it's in sight, a jump out of the bottom of the window and he
+    comes up with it if not. */
+const ontoWorld = (c: Context): Part => {
+  const from = { x: 0, y: 0, h: c.h };
+  const LONG = 0.62;
   let t = 0;
-  let on = false;
-  let since = 0;
-  let off = false;
-  let lost = 0;
+  let v = 0;
+  let wait = 0;
   return (dt) => {
-    const box = rule();
-    if (!box || c.now.y > bottom(c.h) || c.now.x > innerWidth + c.h) return null;
-    t += dt;
-    const { sole } = B.reach(c.now.pose, c.now.yaw, -c.now.roll, 0);
-    const floor = box.bottom + (sole - DECK) * c.h;
-    if (!on) {
-      // Holds on until there's something to land on.
-      if (box.bottom > innerHeight - 4) {
-        // The card is going: down with a jump onto the edge below the window.
-        if (c.now.y < c.h * 0.9) return bolted(dt);
-        return put(c, c.now.x, c.now.y, { settled: c.idle() > 0.4 });
-      }
-      v += 2400 * dt * c.hurry();
-      settleTo(c, dt, B.FALL, 0.4, 0, 0);
-      const y = c.now.y + v * dt;
-      if (y < floor || c.now.x < box.left || c.now.x > box.right) return put(c, c.now.x, y);
-      on = true;
+    const g = c.goal();
+    const tall = c.h;
+    if (!g || t > LONG + 0.22) return null;
+    if (!t && c.now.y > bottom(from.h)) return null;
+    if (!t && g.y > innerHeight - tall * 0.2) {
+      c.h = from.h;
+      // Holds on for as long as there's a card to hold on to.
+      if (!v && c.now.y > c.h * 0.9) return put(c, c.now.x, c.now.y, { settled: c.idle() > 0.4 });
+      v += 4200 * dt;
+      settleTo(c, dt, flail((wait += dt)), 0.3, 0, 0);
+      return put(c, c.now.x, c.now.y + v * dt);
     }
-    since += dt;
-    if (off) {
-      v += 2400 * dt;
-      settleTo(c, dt, flail(t), 0.5, 0.5, 0);
-      return put(c, c.now.x + vx * dt, c.now.y + v * dt, { face: "shocked", mark: "!", ...board(c, (lost += dt)) });
-    }
-    // Waits on it, wobbling, until About wants him; then away.
-    const go = c.to.wants() > 0 && since > 0.45;
-    if (go) vx += 1500 * dt * c.hurry();
-    const calm = go ? 1 : 1 - smooth(1.6, 2.6, since);
-    const sway = 0.12 * Math.sin(since * 9) * calm;
-    settleTo(c, dt, since < 0.16 ? B.CROUCH : SURF, go ? 0.9 : 0.25, go ? -0.22 : sway, 0, 16);
-    if (c.now.x + vx * dt > box.right - 4) {
-      off = true;
-      v = -420;
-    }
-    const next = B.reach(c.now.pose, c.now.yaw, -c.now.roll, 0).sole;
-    return put(c, c.now.x + vx * dt, box.bottom + (next - DECK) * c.h, { ...board(c), settled: !go && calm === 0, face: go ? "cool" : since < 0.9 ? "effort" : "calm" });
+    if (!t) Object.assign(from, { x: c.now.x, y: c.now.y });
+    t += dt * c.hurry();
+    const s = Math.min(1, t / LONG);
+    const landed = t - LONG;
+    c.h = lerp(from.h, tall, smooth(0, 1, s));
+    settleTo(c, dt, s < 0.12 ? B.CROUCH : s < 0.72 ? B.TUCK : landed < 0.1 ? B.FALL : B.CROUCH, g.yaw, 0, 0, 18);
+    c.now.pitch = TAU * smooth(0.05, 0.85, s);
+    // Up first, then down, wherever it is by now.
+    const bow = Math.max(tall * 0.4, (from.y - g.y) / 2 + tall * 0.4) * 4 * s * (1 - s);
+    const y = landed > 0 ? g.y + (B.reach(c.now.pose, c.now.yaw, 0, 0).sole - B.reach(g.pose, g.yaw, 0, 0).sole) * tall : lerp(from.y, g.y, s) - bow;
+    return put(c, lerp(from.x, g.x, s), y, { face: landed > 0 ? "happy" : "effort", squash: landed > 0 ? 1 - 0.2 * Math.sin(Math.PI * Math.min(1, landed / 0.2)) : 1 });
   };
-  function bolted(dt: number) {
-    v += 4200 * dt;
-    settleTo(c, dt, flail(t), 0.3, 0, 0);
-    return put(c, c.now.x, c.now.y + v * dt);
-  }
 };
 
 /** The last ring sags under him, then throws him out of the top. */
@@ -512,13 +476,12 @@ const adrift = (to: SceneId): Point => {
 };
 
 /** Nothing to read where he comes up. For the hero that's once the first
-    project's box has gone down out of the window, for Work About's first step,
-    under its hairline. */
+    project's box has gone down out of the window, for Work About's intro. */
 const clear = (to: SceneId) =>
   to === "hero" ? (document.querySelector("#projects [data-act]")?.getBoundingClientRect().top ?? Infinity) > innerHeight :
   // Contact's form, on the same side.
   to === "credentials" ? (document.querySelector("#contact form")?.getBoundingClientRect().top ?? Infinity) > innerHeight :
-  to !== "work" || (document.querySelector("#about header")?.getBoundingClientRect().bottom ?? Infinity) > innerHeight * 0.92;
+  to !== "work" || (document.querySelector("#about [data-intro]")?.getBoundingClientRect().top ?? Infinity) > innerHeight * 0.96;
 
 /** Up from below on a balloon, which bursts just above the spot. */
 const balloon = (c: Context, hanging: boolean): Part => {
@@ -610,12 +573,13 @@ const cross: Travel["cross"] = ({ from, to, last, idle }: Going): Crossing => {
   const parts: (() => Part)[] = [];
   if (last) {
     if (steps > 1 || !down) parts.push(() => bolt(c));
-    else if (from === "work") parts.push(() => slide(c));
+    else if (from === "work") parts.push(() => ontoWorld(c));
     else if (from === "skills") parts.push(() => catapult(c));
     else if (from !== "credentials") parts.push(() => bolt(c));
   }
   const placed = !!spot;
-  if (placed) {
+  // From Work he jumps onto the world himself.
+  if (placed && !(last && steps === 1 && down && from === "work")) {
     if (!down) parts.push(() => balloon(c, spot!().anchor === "grip"));
     // The menu stops with the ring's foot still under the window: he's in sight
     // on the wind until it comes up.

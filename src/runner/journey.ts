@@ -8,6 +8,7 @@ import { ledgeX, PERCH, skillsBit, skillsRest, skillsWay, type Place, type Way }
 import type { Pose, Vec3 } from "./poses";
 import { followRings, releaseRings, restRings, ringPoint, RINGS, swayRings } from "./rings";
 import { DIVE } from "./moves/skills";
+import { world } from "./world";
 import { fidget, lookingAt, poked, stopPun, watchWords } from "./skillPuns";
 
 // Runner's way through About and Skills, as one journey the two scenes share,
@@ -16,10 +17,9 @@ import { fidget, lookingAt, poked, stopPun, watchWords } from "./skillPuns";
 // in his own time, does one small bit (journeyAbout.ts, journeySkills.ts) and
 // holds still.
 //
-//   About   hangs from the header's hairline, down the empty strip between
-//           the dates and the steps, with a bit for each step
-//   leap    somersaults through the gap under the last step onto Skills'
-//           own hairline
+//   About   on top of the small world beside the steps (world.ts), with a
+//           bit for each step, and running while it turns
+//   leap    somersaults off it as it leaves, down onto Skills' own hairline
 //   Skills  drops from ring to ring as the sentence builds them, then sits
 //           on the last one
 
@@ -58,34 +58,34 @@ const measure = () => {
   const skillsHeader = skills?.querySelector<HTMLElement>("header");
   const lists = about?.querySelectorAll<HTMLElement>("ol");
   const path = lists?.[lists.length - 1];
-  const intro = about?.querySelector<HTMLElement>("p[data-stage-safe]");
   const sentence = skills?.querySelector<HTMLElement>("[data-progress]");
-  if (!path || !intro || !sentence || !aboutHeader || !skillsHeader || !credentials) return null;
+  if (!path || !sentence || !aboutHeader || !skillsHeader || !credentials) return null;
   const bottom = (el: HTMLElement) => offsetTop(el) + el.offsetHeight;
   return {
     aboutRule: bottom(aboutHeader),
-    skillsTop: offsetTop(skillsHeader),
     skillsRule: bottom(skillsHeader),
     sentence: offsetTop(sentence),
     sentenceLength: sentence.offsetHeight,
     credentials: offsetTop(credentials),
     steps: [...path.children].map((li) => offsetTop(li as HTMLElement) + (li as HTMLElement).offsetHeight / 2),
-    strip: (intro.getBoundingClientRect().right + path.getBoundingClientRect().left) / 2,
   };
 };
 let page: ReturnType<typeof measure> = null;
 
 // ---- where to be ----
 
-const tall = () => runnerHeight("about");
+const tall = () => runnerHeight("skills");
 
 const wanted = (): number => {
   start();
   if (!page) return BELOW;
   const y = window.scrollY;
   const vh = innerHeight;
-  if (page.aboutRule - y > vh * 0.62) return BELOW;
+  // Until the top of the world is well in the window, however short that is.
+  if (world.top ? world.top().y > vh * 0.96 : page.aboutRule - y > vh * 0.62) return BELOW;
   if (page.skillsRule - y > vh * 0.84) {
+    // Not made yet, or not to be had.
+    if (!world.top) return BELOW;
     const middle = y + vh / 2;
     let best = 0;
     page.steps.forEach((step, i) => {
@@ -100,28 +100,14 @@ const wanted = (): number => {
   return built ? RING + built - 1 : CLOUD;
 };
 
-/** Where the line is tied, for the stops that hang. */
-const tie = (): Point =>
-  // The body hangs to one side of the hand: this puts the body mid-strip.
-  ({ x: page!.strip - tall() * 0.13, y: Math.max(-40, page!.aboutRule - window.scrollY) });
-
-/** Where the hand holds the line at rest, straight below the tie. */
-const holdY = (stop: number) => {
-  const h = tall();
-  const low = innerHeight * (0.35 + 0.035 * (stop - STEP));
-  // Below the header's hairline as it goes by, and above Skills' title as it
-  // comes up.
-  const floor = page!.skillsTop - window.scrollY - h * 1.2;
-  return Math.min(Math.max(low, page!.aboutRule - window.scrollY + h * 0.5), floor);
-};
-
 // ---- the bits ----
 
 /** What Runner does at a stop, `t` seconds after getting there. */
 const bit = (at: number, t: number, dt: number): Bit => {
   if (inAbout(at)) {
-    const { y } = tie();
-    return aboutBit(at - STEP, t, page!.skillsTop - window.scrollY < innerHeight * 0.66, y > NAV ? (holdY(at) - y) / tall() : null);
+    const now = aboutBit(at - STEP, t, dt);
+    since = now.t;
+    return now.bit;
   }
   return skillsBit(place(at), t, dt);
 };
@@ -131,31 +117,28 @@ const bit = (at: number, t: number, dt: number): Bit => {
 const easeOut = (p: number) => (s: number) => 1 - (1 - s) ** p;
 const easeIn = (p: number) => (s: number) => s ** p;
 const both = (s: number) => smooth(0, 1, s);
-const sprung = (s: number) => 1 - Math.exp(-6.5 * s) * Math.cos(7 * s) * (1 - s);
 
 const HOP = 0.7;
 const way = (from: number, to: number): Way => {
-  const toTie = () => tie();
   // Off the edge of the window: let go, or be hauled up.
   if (to === BELOW) return { seconds: 0.6, x: both, y: easeIn(2), pose: () => B.FALL, yaw: 0.2 };
   if (to === ABOVE) {
     const x = hips.x;
     return { seconds: 0.7, x: both, y: easeIn(1.8), pose: () => B.PULL, yaw: 0.3, line: () => ({ x, y: -40 }) };
   }
-  // Up from below on the line like a bungee, or down it from above.
-  if (from === BELOW && inAbout(to)) return { seconds: 1.15, x: both, y: sprung, pose: (s) => (s < 0.45 ? B.PULL : B.HANG), yaw: 0.3, line: toTie };
   if (from === ABOVE) {
     if (to === CLOUD) return { seconds: 0.8, x: both, y: easeIn(1.4), pose: () => DIVE, yaw: 1.45, pitch: 1.5 };
-    if (inAbout(to)) return { seconds: 0.9, x: both, y: sprung, pose: () => B.HANG, yaw: 0.3, line: toTie };
+    if (inAbout(to)) return { seconds: 0.85, x: both, y: easeIn(1.5), pose: (s) => (s < 0.7 ? B.TUCK : B.FALL), yaw: 0.3, flips: 1 };
     return { seconds: 0.9, x: both, y: easeOut(2), bow: { x: -0.1, y: 0 }, pose: (s) => (s < 0.8 ? B.HANG : B.CROUCH), yaw: 0.3, line: () => ({ x: hips.x, y: -40 }) };
   }
-  // The leap: out flat under the last step, clear of Skills' title, then down
-  // onto its hairline, which gives like a trampoline and throws him up again.
+  // The leap: off the world as it goes out of the top, clear of Skills' title,
+  // then down onto its hairline, which gives like a trampoline and throws him up again.
   if (inAbout(from) && to === LEDGE) {
     const down = (s: number) => Math.min(1, s / HOP);
     return { seconds: 1.05 / HOP, x: (s) => easeOut(1.6)(down(s)), y: (s) => easeIn(2.1)(down(s)), pose: (s) => (s < 0.09 || (s > 0.62 && s < HOP) || s > 0.78 ? B.FALL : s > HOP ? B.CROUCH : B.TUCK), yaw: 1.2, flips: 1, hop: HOP };
   }
-  if (inAbout(from) && inAbout(to)) return { seconds: 0.45, x: both, y: both, pose: () => B.HANG, yaw: 0.3, line: toTie };
+  // And back up on the world, before it's here.
+  if (from === LEDGE && inAbout(to)) return { seconds: 0.75, x: both, y: easeOut(1.8), pose: (s) => (s < 0.12 ? B.CROUCH : s < 0.75 ? B.TUCK : B.FALL), yaw: 1.2, flips: -1 };
   return skillsWay(place(from), place(to));
 };
 
@@ -166,10 +149,7 @@ const next = (from: number, goal: number) => {
   if (from === BELOW || from === ABOVE || goal === BELOW || goal === ABOVE) return goal;
   if (inAbout(from) && (inAbout(goal) || goal === LEDGE)) return goal;
   if (inRings(from) && inRings(goal)) return goal;
-  // Back up the page the last step is in the way: off the bottom, and down the
-  // strip again from the top.
-  if (from === LEDGE && inAbout(goal)) return BELOW;
-  if (from === LEDGE && (goal === CLOUD || goal === RING)) return goal;
+  if (from === LEDGE && (inAbout(goal) || goal === CLOUD || goal === RING)) return goal;
   if ((from === CLOUD && (goal === LEDGE || goal === RING)) || (from === RING && goal === CLOUD)) return goal;
   // By the nearer edge.
   return from >= RING + 2 ? BELOW : ABOVE;
@@ -183,14 +163,12 @@ let yaw = 0.3;
 let lean = 0;
 let stop = BELOW;
 let since = 0;
-let move: { way: Way; to: number; s: number; from: Point; pitch: number } | null = null;
-// The sway on the line: angle and speed.
-let sway = 0;
-let swaySpeed = 0;
+let move: { way: Way; to: number; s: number; from: Point; pitch: number; size: number } | null = null;
 // Head over heels, and how far he has sat down (0 → 1).
 let pitch = 0;
 let seat = 0;
-/** His size now: smaller round the back of a ring. */
+/** His size now, against Skills': smaller round the back of a ring, larger on
+    the world. */
 let size = 1;
 let rope = 0;
 /** What he does when clicked, or left alone for long. */
@@ -199,7 +177,6 @@ let extra: { what: "poke" | "bored"; t: number } | null = null;
 let twang: { x: number; t: number } | null = null;
 const SAG = 0.2;
 let ropeEnd: Point = { x: 0, y: 0 };
-let lastScroll = 0;
 /** Whether he's in this part of the page, in either half. */
 let here = false;
 
@@ -224,33 +201,35 @@ const follow = (to: Pose, k: number) => {
 /** Where the hips belong at a stop, for the body as it is now. */
 const restAt = (at: number, b: Partial<Bit>, body: ReturnType<typeof B.reach>): Point => {
   const h = tall();
-  if (at === BELOW) return { x: hips.x || page!.strip, y: innerHeight + h };
+  if (at === BELOW) return { x: hips.x || innerWidth / 2, y: innerHeight + h };
   if (at === ABOVE) return { x: hips.x, y: -h * 1.4 };
   if (inAbout(at)) {
-    const top = tie();
-    const length = holdY(at) + (b.drop ?? 0) * h - top.y;
-    return { x: top.x + Math.sin(sway) * length - body.hand.x * h, y: top.y + Math.cos(sway) * length + body.hand.y * h };
+    // On his feet, or sat down on it.
+    const top = onWorld();
+    size = top.tall / h;
+    return { x: top.x, y: top.y + (body.sole + (-B.SEAT - body.sole) * seat + (b.drop ?? 0)) * top.tall };
   }
   const rest = skillsRest(place(at), b, body, h, seat, page!.skillsRule - window.scrollY);
   size = rest.size;
   return rest;
 };
 
+/** The top of the world, or where it would be out of the window. */
+const onWorld = () => world.top?.() ?? { x: hips.x, y: -tall(), tall: tall() };
+
 const begin = (to: number) => {
-  // Coming in, start just past the edge of the window at the right place.
+  // Coming in, start just over the window at the right place.
   if (stop === BELOW || stop === ABOVE) {
     const h = tall();
-    const fromTop = stop === ABOVE || !inAbout(to) || page!.aboutRule - window.scrollY < 0;
-    if (fromTop) stop = ABOVE;
-    hips.x = to === BELOW || to === ABOVE ? hips.x : inAbout(to) ? tie().x : to < RING ? ledgeX() : ringPoint({ layer: to - RING, deg: PERCH[to - RING] }).x;
-    hips.y = fromTop ? -h * 1.4 : innerHeight + h;
-    sway = swaySpeed = 0;
+    stop = ABOVE;
+    hips.x = to === BELOW || to === ABOVE ? hips.x : inAbout(to) ? onWorld().x : to < RING ? ledgeX() : ringPoint({ layer: to - RING, deg: PERCH[to - RING] }).x;
+    hips.y = -h * 1.4;
   }
   extra = null;
   stopPun();
   // The same way up, within a turn: he unwinds the short way.
   pitch = short(pitch);
-  move = { way: way(stop, to), to, s: 0, from: { ...hips }, pitch };
+  move = { way: way(stop, to), to, s: 0, from: { ...hips }, pitch, size };
 };
 
 /** The hairline as two lines that meet where it's pulled to. */
@@ -300,7 +279,6 @@ const update = (dt: number): Drawn => {
     stop = goal;
     move = null;
     since = 99;
-    sway = swaySpeed = 0;
     stopPun();
     const b = bit(stop, since, 0);
     pose = { ...b.pose };
@@ -310,35 +288,19 @@ const update = (dt: number): Drawn => {
     seat = b.seat ? 1 : 0;
     restRings();
     size = 1;
-    rope = inAbout(stop) ? 1 : 0;
-    if (rope) ropeEnd = tie();
+    rope = 0;
     Object.assign(hips, restAt(stop, b, B.reach(pose, yaw, lean, 0)));
     return draw(true, b);
   }
 
   const k = (rate: number) => 1 - Math.exp(-rate * dt);
   if (twang && ((twang.t += dt) > 0.8 || goal === BELOW)) twang = null;
-  if (!move && goal !== stop) begin(next(stop, goal));
-
-  // Scrolling past sets him swaying on the line.
-  const scrolled = window.scrollY - lastScroll;
-  lastScroll = window.scrollY;
-  // Letting go of About's line, he falls with the page and more: its heading
-  // comes down right behind him.
-  if (move?.to === BELOW && inAbout(stop) && scrolled < 0) move.from.y -= scrolled;
-  swaySpeed += clamp(scrolled, -60, 60) * 0.0025 * (dt > 0 ? 1 : 0);
-  const at = move ? move.to : stop;
-  const most = inAbout(at) ? clamp((tall() * 0.11) / Math.max(1, holdY(at) - tie().y), 0, 0.16) : 0.16;
-  for (let left = dt; left > 0; left -= 1 / 120) {
-    const step = Math.min(left, 1 / 120);
-    swaySpeed += (-22 * sway - 3.4 * swaySpeed) * step;
-    sway += swaySpeed * step;
-    // In About's strip, only as wide as the strip allows.
-    if (Math.abs(sway) > most) {
-      sway = Math.sign(sway) * most;
-      swaySpeed *= -0.3;
-    }
+  if (!move && inAbout(stop) && inAbout(goal)) {
+    // The world brings the next place to him.
+    if (goal !== stop) since = 0;
+    stop = goal;
   }
+  if (!move && goal !== stop) begin(next(stop, goal));
 
   let left = 0;
   let doing: Bit | undefined;
@@ -352,11 +314,13 @@ const update = (dt: number): Drawn => {
     follow(w.pose(s), k(16));
     yaw += short(w.yaw - yaw) * k(12);
     // On a line, the body trails out along it.
-    const pulled = line && !inAbout(to) ? 0.5 * Math.atan2(hips.x - line.x, Math.max(1, hips.y - line.y)) : 0;
-    lean += ((inAbout(to) ? sway : pulled) - lean) * k(10);
+    const pulled = line ? 0.5 * Math.atan2(hips.x - line.x, Math.max(1, hips.y - line.y)) : 0;
+    lean += (pulled - lean) * k(10);
     pitch = move.pitch + ((w.pitch ?? 0) + (w.flips ?? 0) * TAU - move.pitch) * smooth(0.08, 0.92, w.hop ? Math.min(1, s / w.hop) : s);
     seat += (0 - seat) * k(12);
-    const target = restAt(to, {}, B.reach(pose, yaw, lean, inAbout(to) || to === LEDGE ? pitch : 0));
+    const target = restAt(to, {}, B.reach(pose, yaw, lean, to === LEDGE ? pitch : 0));
+    // Larger or smaller on the way.
+    size = move.size + (size - move.size) * both(s);
     const h = tall();
     const bow = Math.sin(Math.PI * s);
     hips.x = from.x + (target.x - from.x) * w.x(s) + (w.bow?.x ?? 0) * h * bow;
@@ -368,7 +332,6 @@ const update = (dt: number): Drawn => {
       hips.y += u < 0.2 ? h * SAG * Math.sin((Math.PI * u) / 0.2) : -h * 0.75 * Math.sin((Math.PI * (u - 0.2)) / 0.8);
     }
     if (s >= 1) {
-      if (inAbout(to) && !inAbout(stop)) swaySpeed += 0.5;
       pitch = w.pitch ?? 0;
       stop = to;
       since = 0;
@@ -380,7 +343,7 @@ const update = (dt: number): Drawn => {
     const more = extra && inAbout(stop) ? aboutExtra(extra.what, stop - STEP, (extra.t += dt)) : null;
     if (!more) extra = null;
     const b = (doing = more ?? bit(stop, since, dt));
-    const roll = (b.roll ?? 0) + (inAbout(stop) ? sway : 0);
+    const roll = b.roll ?? 0;
     left = Math.max(follow(b.pose, k(14)), Math.abs(short(b.yaw - yaw)), Math.abs(roll - lean));
     yaw += short(b.yaw - yaw) * k(inSkills(stop) ? 16 : 9);
     const turned = b.pitch ?? 0;
@@ -388,9 +351,9 @@ const update = (dt: number): Drawn => {
     seat += ((b.seat ? 1 : 0) - seat) * k(14);
     lean += (roll - lean) * k(12);
     Object.assign(hips, restAt(stop, b, B.reach(pose, yaw, lean, 0)));
-    line = inAbout(stop) ? tie() : b.hoist ? { x: hips.x, y: -40 } : null;
+    line = b.hoist ? { x: hips.x, y: -40 } : null;
     if (since < STILL || b.busy) left = 1;
-    if (inAbout(stop)) left = Math.max(left, Math.abs(sway) * 2, Math.abs(swaySpeed));
+    if (inAbout(stop) && world.speed) left = 1;
   }
 
   // The line shoots out to where it's tied, and back into the hand.
@@ -428,6 +391,13 @@ const sitting = (): Drawn => {
   return { ...at, anchor: "hips", height: tall(), yaw: b.yaw, pose: b.pose, settled: true };
 };
 
+/** On the world, as he comes to stand on it. */
+const standing = (): Drawn => {
+  start();
+  const top = onWorld();
+  return { x: top.x, y: top.y, anchor: "feet", height: top.tall, yaw: 0.3, pose: B.STAND, settled: true };
+};
+
 const other = { about: "skills", skills: "about" } as const;
 
 /** One half of the journey as a scene for the director. */
@@ -438,14 +408,31 @@ export const half = (id: "about" | "skills"): Scene => {
       const at = wanted();
       return (id === "about" ? inAbout(at) : at >= LEDGE && at < ABOVE) ? 1 : 0;
     },
+    // Not before there's a world to stand on.
+    get start() {
+      return id === "about" && world.top ? standing : undefined;
+    },
     // From below, he comes back to the ring he sat on.
-    end: id === "skills" ? sitting : undefined,
-    // About lets go of the line; out of Skills the last ring throws him.
+    get end() {
+      return id === "skills" ? sitting : world.top ? standing : undefined;
+    },
+    // About lets him fall; out of Skills the last ring throws him.
     leaves: () => id === "about",
     enter: (_, placed) => {
-      lastScroll = window.scrollY;
       if (placed) {
         here = true;
+        if (id === "about") {
+          const goal = wanted();
+          const d = standing();
+          stop = inAbout(goal) ? goal : STEP;
+          since = pitch = seat = rope = lean = 0;
+          size = d.height / tall();
+          extra = null;
+          move = null;
+          pose = { ...d.pose };
+          yaw = d.yaw;
+          return;
+        }
         stop = LAST;
         since = 99;
         pitch = 0;
