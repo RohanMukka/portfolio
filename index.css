@@ -603,3 +603,11 @@ mark.found {
 .lean[data-on] .lean-light {
   opacity: 1;
 }
+
+/* The world behind a case study (sections/casestudy) thins out under the
+   words beside it. */
+@media (min-width: 1024px) {
+  .world {
+    mask-image: linear-gradient(90deg, transparent 38%, #000 52%);
+  }
+}
