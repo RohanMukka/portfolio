@@ -6,6 +6,8 @@ at a time: a section asks for him, he leaves the last place, then arrives.
 - `poses.ts` – the poses and `mix(a, b, t)`; no three.js. `figure.ts` re-exports both.
 - `model.ts` – loads `public/figures/runner.bin` (gzipped) once, for everyone.
 - `figure.ts` – `makeRunner()`: one posable Runner on his own canvas.
+- `weight.ts` – the springs that make his backpack, hood strings, head and loose limbs lag, swing past and settle. They go on top of any pose, so a scene needn't think of them; what he stands on or hangs from stays put.
+- `cloth.ts` – the darker gaps, the light on his edges and the creases at his elbows and knees. `node scripts/runner/shade.mjs` works out the gaps again if `runner.bin` changes.
 - `director.ts` – picks the scene from the scroll and draws him: `registerScene`, `wakeRunner`, `borrowRunner`, `runnerHeight(id)`.
 - `RunnerLayer.tsx` – the fixed layer (over the page, under the top menu), and when he loads.
 

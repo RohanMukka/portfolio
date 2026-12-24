@@ -88,14 +88,16 @@ export type RunnerFigure = {
       loose parts of him lag, swing past and settle as he moves. `x` and `y`
       are where his hips are, in his heights, y down. What he holds or stands
       on may have moved a little, so place him again after it. True while
-      anything still swings; dt 0 stops it all at once. */
+      anything still swings or his face still changes; dt 0 ends it at once. */
   weigh: (dt: number, x: number, y: number, how?: Weighing) => boolean;
   /** What his visor shows. */
   face: (face: Face) => void;
   /** Everything he has with him; what isn't in the list is put away. */
   props: (all: PropUse[]) => void;
-  /** Turns his head on his neck (radians): up, and towards his left. */
-  nod: (up: number, side: number) => void;
+  /** Turns his head on his neck (radians): up, and towards his left. The
+      light on his visor looks that way too, and ahead of it to where his head
+      is going, if that's given. */
+  nod: (up: number, side: number, toUp?: number, toSide?: number) => void;
   /** The nod that looks at a point, given from the middle of the canvas. */
   towards: (at: Point) => { up: number; side: number };
   /** From the middle of the canvas (his hips), in CSS pixels, y down: his
@@ -200,7 +202,6 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   const visor = makeVisor(model.parts.find((p) => p.ink === "gloss")!.shape, names.indexOf("head"), materials.gloss);
   for (const { ink, shape } of [...model.parts, { ink: "visor", shape: visor.shape }]) {
     const mesh = new THREE.SkinnedMesh(shape, materials[ink] ?? visor.material);
-    if (ink === "visor") visor.shows(mesh);
     mesh.frustumCulled = false;
     mesh.castShadow = ink !== "visor" && ink !== "glow";
     mesh.receiveShadow = mesh.castShadow;
@@ -321,7 +322,8 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
         if (parents[i] >= 0) world[i].premultiply(world[parents[i]]);
       });
       q.copy(rolling.quaternion).multiply(facing.quaternion);
-      const moving = weight.step(dt, x * TALL, -y * TALL, q, world, how);
+      const changing = visor.step(dt);
+      const moving = weight.step(dt, x * TALL, -y * TALL, q, world, how) || changing;
       weighed = dt > 0;
       stale = true;
       if (!weighed) return false;
@@ -349,7 +351,8 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
       }
       stale = true;
     },
-    nod: (up, sideways) => {
+    nod: (up, sideways, toUp = up, toSide = sideways) => {
+      visor.look(sideways * 0.35 + (toSide - sideways) * 2.2, up * 0.5 + (toUp - up) * 2.2);
       nodded.setFromEuler(euler.set(-up, sideways, 0));
       stale = true;
     },
@@ -385,6 +388,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
     },
     theme: setTheme,
     draw: () => {
+      if (!weighed) visor.step(0); // nobody's counting time for him: the face as it's asked for
       settled();
       renderer.render(scene, camera);
     },

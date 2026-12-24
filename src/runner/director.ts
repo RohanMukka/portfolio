@@ -273,7 +273,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     const k = snap ? 1 : 1 - Math.exp(-9 * dt);
     nodUp += (nod.up - nodUp) * k;
     nodSide += (nod.side - nodSide) * k;
-    f.nod(nodUp, nodSide);
+    f.nod(nodUp, nodSide, nod.up, nod.side);
     at = place();
     const swinging = f.weigh(still() ? 0 : dt, at.x / d.height, at.y / d.height, { legs: d.anchor === "feet" ? "stand" : d.anchor === "seat" ? "sit" : undefined, hanging: d.anchor === "grip", limp: d.limp, held: d.pin?.at });
     at = place();

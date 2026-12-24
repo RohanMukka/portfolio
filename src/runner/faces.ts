@@ -1,7 +1,8 @@
-// What Runner's visor shows. As he was made it has one band of light across
-// it ("calm"). For any other face a copy of the visor's front lies just over
-// it, with the face drawn on it in light. He's about 25 px across the visor
-// on the page, so every face is two or three thick strokes.
+// What Runner's visor shows: one band of light across it ("calm"), or a face
+// drawn in light, on a copy of the visor's front that lies just over it. He's
+// about 25 px across the visor on the page, so every face is two or three
+// thick strokes. The light squeezes to a line and opens as the next face,
+// blinks while he's busy, and slides to where he looks before his head turns.
 
 import * as THREE from "three";
 
@@ -12,6 +13,7 @@ type Pen = CanvasRenderingContext2D;
 const SIDE = 128;
 const EYES = [38, 90]; // his right one first, as we see it
 const EYE_Y = 52;
+const CALM_Y = 60;
 
 const stroke = (c: Pen, ...points: [number, number][]) => {
   c.beginPath();
@@ -37,7 +39,8 @@ const heart = (c: Pen, x: number, y: number, r: number) => {
 };
 const both = (draw: (x: number, side: number) => void) => EYES.forEach((x, i) => draw(x, i ? 1 : -1));
 
-const FACES: Record<Exclude<Face, "calm">, (c: Pen) => void> = {
+const FACES: Record<Face, (c: Pen) => void> = {
+  calm: (c) => stroke(c, [31, CALM_Y], [97, CALM_Y]),
   happy: (c) => {
     both((x) => arc(c, x, EYE_Y + 10, 15, 1.08, 1.92));
     arc(c, 64, 74, 17, 0.12, 0.88);
@@ -94,7 +97,7 @@ const FACES: Record<Exclude<Face, "calm">, (c: Pen) => void> = {
   },
 };
 
-const picture = (face: Exclude<Face, "calm">) => {
+const picture = (face: Face) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIDE;
   const c = canvas.getContext("2d")!;
@@ -103,11 +106,15 @@ const picture = (face: Exclude<Face, "calm">) => {
   c.lineWidth = 10;
   c.lineCap = c.lineJoin = "round";
   c.strokeStyle = c.fillStyle = BLUE;
+  // First a haze round the strokes, as a screen in the dark has.
+  c.filter = "blur(7px)";
+  c.globalAlpha = 0.55;
   FACES[face](c);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 4;
-  return map;
+  c.filter = "none";
+  c.globalAlpha = 1;
+  if (face === "calm") c.lineWidth = 15;
+  FACES[face](c);
+  return canvas;
 };
 
 /** The visor's front, lifted a little off it, as wide and high as the picture. */
@@ -151,34 +158,82 @@ const front = (from: THREE.BufferGeometry, head: number) => {
   return shape;
 };
 
+/** To a line, and open again, in seconds. */
+const SHUT_S = 0.07;
+const OPEN_S = 0.17;
+/** How far the light can slide, as a part of the visor. */
+const SLIDE = 0.1;
+/** With these he blinks. */
+const AWAKE: Face[] = ["calm", "happy", "sad", "shocked", "love"];
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
 export const makeVisor = (gloss: THREE.BufferGeometry, head: number, like: THREE.MeshPhysicalMaterial) => {
   const shape = front(gloss, head);
   const material = like.clone();
-  const pictures = new Map<Face, THREE.CanvasTexture>();
-  const get = (face: Exclude<Face, "calm">) => {
-    if (!pictures.has(face)) pictures.set(face, picture(face));
-    return pictures.get(face)!;
-  };
+  const pictures = new Map(Object.keys(FACES).map((face) => [face as Face, picture(face as Face)]));
   material.emissive.set("#ffffff");
-  material.emissiveIntensity = 1.6;
-  material.emissiveMap = get("happy");
-  let mesh: THREE.Mesh | null = null;
+  const map = new THREE.CanvasTexture(pictures.get("calm")!);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  material.emissiveMap = map;
+  let shown: Face = "calm";
+  let wanted: Face = "calm";
+  let time = 9; // since it began to shut
+  let blinkIn = 1.4;
+  let blinks = 0;
+  const at = { x: 0, y: 0 };
+  const to = { x: 0, y: 0 };
+  const show = (face: Face) => {
+    if (shown === face) return;
+    shown = face;
+    map.image = pictures.get(face)!;
+    map.needsUpdate = true;
+  };
+  const place = () => {
+    const open = time < SHUT_S ? 1 - smooth(time / SHUT_S) : time < SHUT_S + OPEN_S ? Math.sin(((time - SHUT_S) / OPEN_S) * 1.9) / Math.sin(1.9) : 1;
+    const tall = 1 / Math.max(0.09, open);
+    // Squeezed towards the height of his eyes.
+    const middle = 1 - (shown === "calm" ? CALM_Y : EYE_Y + 6) / SIDE;
+    map.repeat.set(1 - 0.12 * (1 - Math.min(1, open)), tall);
+    map.offset.set(0.5 - map.repeat.x / 2 - at.x, middle - middle * tall - at.y * tall);
+    material.emissiveIntensity = 1.9 + 1.2 * (1 - Math.min(1, open));
+  };
+  place();
   return {
     shape,
     material,
-    shows: (it: THREE.Mesh) => {
-      mesh = it;
-      it.visible = false;
-    },
     face: (face: Face) => {
-      if (!mesh) return;
-      mesh.visible = face !== "calm";
-      if (face !== "calm") material.emissiveMap = get(face);
+      if (face === wanted) return;
+      wanted = face;
+      if (time > SHUT_S) time = 0;
+    },
+    /** Where the light looks: -1 to 1, to his left and up. */
+    look: (x: number, y: number) => {
+      to.x = Math.max(-1, Math.min(1, x)) * SLIDE;
+      to.y = Math.max(-1, Math.min(1, y)) * SLIDE * 0.7;
+    },
+    /** True while it still changes; dt 0 goes straight to the end. */
+    step: (dt: number): boolean => {
+      if (dt <= 0) time = 9;
+      time += dt;
+      blinkIn -= dt;
+      if (blinkIn < 0) {
+        // Unevenly, and now and then twice.
+        blinks += 1;
+        blinkIn = blinks % 4 === 1 ? 0.32 : 1.7 + ((blinks * 0.618) % 1) * 2;
+        if (time > SHUT_S + OPEN_S && AWAKE.includes(wanted)) time = 0;
+      }
+      if (time >= SHUT_S) show(wanted);
+      const k = dt > 0 ? 1 - Math.exp(-26 * dt) : 1;
+      at.x += (to.x - at.x) * k;
+      at.y += (to.y - at.y) * k;
+      place();
+      return time < SHUT_S + OPEN_S || Math.abs(to.x - at.x) + Math.abs(to.y - at.y) > 0.002;
     },
     dispose: () => {
       shape.dispose();
       material.dispose();
-      pictures.forEach((map) => map.dispose());
+      map.dispose();
     },
   };
 };
