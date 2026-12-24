@@ -68,6 +68,23 @@ export const reach = (pose: Pose, yaw: number, roll: number, pitch: number) => {
   return { hand, sole: sole / TALL };
 };
 
+/** From the hips down to what he sits on, in heights. */
+export const SEAT = 0.067;
+
+/** The same pose with every bone named, for easing between any two. */
+export const complete = (pose: Pose): Pose => {
+  const out: Pose = {};
+  rest.forEach((bone, i) => {
+    const dir = pose[bone.name];
+    if (dir) turn[i].setFromUnitVectors(bone.dir, v.set(...dir).normalize());
+    else if (bone.parent >= 0) turn[i].copy(turn[bone.parent]);
+    else turn[i].identity();
+    v.copy(bone.dir).applyQuaternion(turn[i]);
+    out[bone.name] = [v.x, v.y, v.z];
+  });
+  return out;
+};
+
 type Full = Required<Pose>;
 const full = (pose: Pose): Full => ({ ...HANG_BASE, ...pose }) as Full;
 

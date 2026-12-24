@@ -5,10 +5,12 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { Theme } from "../lib/theme";
+import { makeVisor, type Face } from "./faces";
 import { loadModel } from "./model";
-import type { Pose } from "./poses";
+import type { Bone, Pose, Vec3 } from "./poses";
 
 export { mix, POSES, swingAt, type Bone, type Pose, type Vec3 } from "./poses";
+export type { Face } from "./faces";
 
 /** His height standing, and how far his hips are above his soles, in the model's units. */
 export const TALL = 1.95;
@@ -21,6 +23,8 @@ const LAMPS: Record<Theme, { room: number; key: number; cool: number; warm: numb
   light: { room: 0.42, key: 1.6, cool: 2.6, warm: 1.4 },
 };
 const phys = (p: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial(p);
+/** The AI's in the footer's race: the same figure, all in blue light. */
+const BLUES: Record<string, string> = { cloth: "#3f78ff", clothD: "#2450d6", pants: "#1c3bb0", white: "#cfe0ff", accent: "#7ff0ff", dark: "#0f1c55" };
 const inks = (): Record<string, THREE.MeshPhysicalMaterial> => ({
   cloth: phys({ color: "#f26a16", roughness: 0.82, sheen: 1, sheenColor: new THREE.Color("#ffb070") }),
   clothD: phys({ color: "#cf4d0a", roughness: 0.85 }),
@@ -31,6 +35,33 @@ const inks = (): Record<string, THREE.MeshPhysicalMaterial> => ({
   gloss: phys({ color: "#07070f", roughness: 0.22, clearcoat: 1 }),
   glow: phys({ color: "#000000", emissive: "#7fb2ff", emissiveIntensity: 3.2 }),
 });
+
+// Things he can wear, hold or stand on: one file each in props/, found by
+// name. They load with the figure, so none of them pops in late.
+export type Prop = {
+  object: THREE.Object3D;
+  /** Called whenever his `t` is new, for anything in it that moves. */
+  update?: (t: number) => void;
+};
+const PROPS = import.meta.glob<{ make: () => Prop }>("./props/*.ts", { eager: true });
+
+/** Where a prop is held. A bone, from its start; a palm; "world", from his
+    hips, not turning with him. */
+export type Mount = Bone | "palmL" | "palmR" | "world";
+export type PropUse = {
+  /** The file's name in props/. */
+  id: string;
+  /** For two of the same. */
+  key?: string;
+  at: Mount;
+  /** All in his heights (1 is as tall as he stands), y up. */
+  offset?: Vec3;
+  /** Radians about x, y and z. */
+  turn?: Vec3;
+  scale?: number;
+  /** What the prop moves by; its file says what it means. */
+  t?: number;
+};
 
 type Point = { x: number; y: number };
 export type RunnerFigure = {
@@ -44,6 +75,13 @@ export type RunnerFigure = {
   /** Turns all of him about his hips (radians): yaw towards +x, pitch the
       way of a forward flip, roll clockwise in the plane of the screen. */
   turn: (yaw: number, pitch?: number, roll?: number) => void;
+  /** How tall he is for a moment: 1 as he is, less squashed, more stretched.
+      He stays as much of him. */
+  squash: (tall: number) => void;
+  /** What his visor shows. */
+  face: (face: Face) => void;
+  /** Everything he has with him; what isn't in the list is put away. */
+  props: (all: PropUse[]) => void;
   /** Turns his head on his neck (radians): up, and towards his left. */
   nod: (up: number, side: number) => void;
   /** The nod that looks at a point, given from the middle of the canvas. */
@@ -53,12 +91,19 @@ export type RunnerFigure = {
   grip: () => Point;
   sole: () => number;
   seat: () => number;
+  /** Where a point on him is, from the middle of the canvas. */
+  spot: (at: Mount, offset?: Vec3) => Point;
   theme: (theme: Theme) => void;
   draw: () => void;
   dispose: () => void;
 };
 
-export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFigure> => {
+/** Lets the page draw a frame between two heavy steps. */
+const breathe = () => new Promise((done) => setTimeout(done));
+
+/** `kit`: the props he'll need, or all of them. They're made ready with him,
+    since the first look at a new material can hold the page up for a moment. */
+export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit: string[] | "all" = "all"): Promise<RunnerFigure> => {
   const model = await loadModel();
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(ratio);
@@ -66,10 +111,12 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
   renderer.toneMappingExposure = 0.95;
 
   const scene = new THREE.Scene();
+  await breathe();
   const make = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const light = make.fromScene(room, 0.04);
   scene.environment = light.texture;
+  await breathe();
   const lamp = (colour: string, x: number, y: number, z: number) => {
     const l = new THREE.DirectionalLight(colour);
     l.position.set(x, y, z);
@@ -118,8 +165,16 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
   body.updateMatrixWorld(true);
   const skeleton = new THREE.Skeleton(bones);
   const materials = inks();
-  for (const { ink, shape } of model.parts) {
-    const mesh = new THREE.SkinnedMesh(shape, materials[ink]);
+  if (blue)
+    for (const [ink, colour] of Object.entries(BLUES)) {
+      materials[ink].color.set(colour);
+      materials[ink].sheen = 0;
+      materials[ink].emissive.set(colour).multiplyScalar(0.25);
+    }
+  const visor = makeVisor(model.parts.find((p) => p.ink === "gloss")!.shape, names.indexOf("head"), materials.gloss);
+  for (const { ink, shape } of [...model.parts, { ink: "visor", shape: visor.shape }]) {
+    const mesh = new THREE.SkinnedMesh(shape, materials[ink] ?? visor.material);
+    if (ink === "visor") visor.shows(mesh);
     mesh.frustumCulled = false;
     body.add(mesh);
     mesh.bind(skeleton, new THREE.Matrix4());
@@ -131,6 +186,31 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
   const HAND = at("handR");
   const HIPS = at("hips");
   const FEET = [at("footL"), at("footR")];
+  // Where things are held.
+  const loose = new THREE.Group();
+  scene.add(loose);
+  const palm = (bone: number) => {
+    const at = new THREE.Group();
+    at.position.copy(spans[bone]).multiplyScalar(0.8);
+    bones[bone].add(at);
+    return at;
+  };
+  const palms = { palmL: palm(at("handL")), palmR: palm(HAND) };
+  const mount = (where: Mount): THREE.Object3D => (where === "world" ? loose : where === "palmL" || where === "palmR" ? palms[where] : bones[at(where)]);
+  type Held = { prop: Prop; holder: THREE.Group; at?: Mount; t?: number };
+  const held = new Map<string, Held>();
+  const take = (key: string, id: string): Held | null => {
+    const file = PROPS[`./props/${id}.ts`];
+    if (!file) {
+      if (import.meta.env.DEV) console.warn(`No prop called ${id}`);
+      return null;
+    }
+    const mine: Held = { prop: file.make(), holder: new THREE.Group() };
+    mine.holder.add(mine.prop.object);
+    held.set(key, mine);
+    return mine;
+  };
+
   const world = bones.map(() => new THREE.Quaternion());
   const wanted = bones.map(() => new THREE.Quaternion());
   const now = bones.map(() => new THREE.Quaternion()); // without the nod
@@ -147,6 +227,7 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
     bones.forEach((bone, i) => bone.quaternion.copy(now[i]));
     bones[HEAD].quaternion.multiply(nodded);
     rolling.updateMatrixWorld(true);
+    loose.updateMatrixWorld(true);
   };
   /** Where a point in the scene is drawn, from the canvas's middle. */
   const flat = (p: THREE.Vector3): Point => {
@@ -187,6 +268,29 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
       rolling.rotation.z = -roll;
       stale = true;
     },
+    squash: (tall) => {
+      const wide = 1 / Math.sqrt(tall);
+      rolling.scale.set(wide, tall, wide);
+      stale = true;
+    },
+    face: visor.face,
+    props: (all) => {
+      for (const { holder } of held.values()) holder.visible = false;
+      for (const use of all) {
+        const key = use.key ?? use.id;
+        const mine = held.get(key) ?? take(key, use.id);
+        if (!mine) continue;
+        const { prop, holder } = mine;
+        if (mine.at !== use.at) mount((mine.at = use.at)).add(holder);
+        const [x, y, z] = use.offset ?? [0, 0, 0];
+        holder.position.set(x * TALL, y * TALL, z * TALL);
+        holder.rotation.set(...(use.turn ?? [0, 0, 0]));
+        holder.scale.setScalar(Math.max(1e-4, (use.scale ?? 1) * TALL));
+        holder.visible = true;
+        if (use.t !== mine.t || !("t" in mine)) prop.update?.((mine.t = use.t) ?? 0);
+      }
+      stale = true;
+    },
     nod: (up, sideways) => {
       nodded.setFromEuler(euler.set(-up, sideways, 0));
       stale = true;
@@ -217,6 +321,10 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
       settled();
       return on(HIPS, 0, -0.13, -0.05).y;
     },
+    spot: (where, [x, y, z] = [0, 0, 0]) => {
+      settled();
+      return flat(mount(where).localToWorld(v.set(x * TALL, y * TALL, z * TALL)));
+    },
     theme: setTheme,
     draw: () => {
       settled();
@@ -225,6 +333,13 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
     dispose: () => {
       skeleton.dispose();
       Object.values(materials).forEach((m) => m.dispose());
+      visor.dispose();
+      for (const { holder } of held.values())
+        holder.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.geometry.dispose();
+          for (const m of [o.material].flat()) m.dispose();
+        });
       model.parts.forEach(({ shape }) => shape.dispose()); // frees this canvas's copies only; others redo theirs
       light.dispose();
       make.dispose();
@@ -233,5 +348,16 @@ export const makeRunner = async (ratio: number, theme: Theme): Promise<RunnerFig
       renderer.forceContextLoss();
     },
   };
+
+  await breathe();
+  const ids = kit === "all" ? Object.keys(PROPS).map((path) => path.slice(8, -3)) : kit;
+  for (const id of ids) {
+    const mine = take(id, id);
+    if (!mine) continue;
+    mine.holder.visible = false;
+    loose.add(mine.holder);
+  }
+  // Without holding the page up, where the browser can.
+  await renderer.compileAsync(scene, camera);
   return figure;
 };

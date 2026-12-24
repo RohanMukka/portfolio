@@ -8,6 +8,8 @@ import { stageState } from "../stage/store";
 // has time to spare, and nothing at all without a graphics card (the footer
 // keeps its own still picture of him).
 const scenes = import.meta.glob<{ default: import("./director").Scene }>("./scenes/*.ts");
+// The ways from one section to the next, if there are any.
+const travels = import.meta.glob<{ default: import("./director").Travel }>("./travel.ts");
 /** Later than this after the intro, he'd be walking in on someone reading. */
 const LATE_MS = 6000;
 
@@ -21,12 +23,17 @@ const RunnerLayer = () => {
     let timer = 0;
 
     const begin = async () => {
-      const [{ startRunner, registerScene, onlyScene }, { loadModel }, ...found] = await Promise.all([import("./director"), import("./model"), ...Object.values(scenes).map((load) => load())]);
+      const [{ startRunner, registerScene, onlyScene }, { loadModel }, [travel], ...found] = await Promise.all([
+        import("./director"),
+        import("./model"),
+        Promise.all(Object.values(travels).map((load) => load())),
+        ...Object.values(scenes).map((load) => load()),
+      ]);
       await loadModel();
       if (gone) return;
       const late = performance.now() - stageState.openedAt - INTRO_OPEN.duration * 1000 > LATE_MS;
       const offs = found.map((m) => m.default).filter((s) => s.id !== "hero" || !late || onlyScene() === "hero").map(registerScene);
-      const end = startRunner(el);
+      const end = startRunner(el, travel?.default);
       stop = () => {
         end();
         offs.forEach((off) => off());

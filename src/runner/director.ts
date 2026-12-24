@@ -9,18 +9,27 @@ import { motionPaused, onMotionPaused } from "../lib/motion";
 import { isSoftwareRendering } from "../lib/rendering";
 import { currentTheme } from "../lib/theme";
 import { onCovered, stageState } from "../stage/store";
-import type { RunnerFigure } from "./figure";
-import type { Pose } from "./poses";
+import { onRunner, onTold } from "./events";
+import { makeExtras, type Mark } from "./extras";
+import type { Face, Mount, PropUse, RunnerFigure } from "./figure";
+import type { Pose, Vec3 } from "./poses";
 
-export type SceneId = "hero" | "about" | "skills" | "footer";
-type Point = { x: number; y: number };
+export type SceneId = "hero" | "work" | "about" | "skills" | "credentials" | "contact" | "footer";
+export type Point = { x: number; y: number };
+export type Box = { x: number; y: number; width: number; height: number };
+/** An end of a line: a point of the window, or a place on him. */
+export type End = Point | Mount;
+/** `at: "page"` puts a prop at a point of the window (offset: x, y in CSS
+    pixels, then z in heights), where it stays while he moves. */
+export type Prop = PropUse | (Omit<PropUse, "at" | "offset"> & { at: "page"; offset: Vec3 });
 
 export type Drawn = {
   /** Where the anchor is, in CSS pixels of the window. */
   x: number;
   y: number;
-  /** His soles, his right hand on the line, or what he sits on. */
-  anchor: "feet" | "grip" | "seat";
+  /** His soles, his right hand on the line, what he sits on, or his hips,
+      which is where he turns and always the middle of his canvas. */
+  anchor: "feet" | "grip" | "seat" | "hips";
   /** His standing height in CSS pixels, the same for the whole scene. */
   height: number;
   /** Radians about his hips: yaw towards +x, roll clockwise on the screen,
@@ -33,6 +42,25 @@ export type Drawn = {
   lookAt?: Point | null;
   /** The other end of the line in his right hand. */
   line?: Point | null;
+  /** Any more of them. */
+  lines?: { from: End; to: End }[];
+  /** 1 as he is, below it squashed, above it stretched. */
+  squash?: number;
+  /** What his visor shows; "calm" if left out. */
+  face?: Face;
+  /** What he has with him this frame. */
+  props?: Prop[];
+  /** A sign over his head, which pops in when it changes. */
+  mark?: Mark | null;
+  /** How much further up it goes, in heights, over a hat for one. */
+  markUp?: number;
+  /** Things on the page he's behind: he doesn't show where they are. */
+  behind?: Box[];
+  /** He shows only inside this: a window, a door, a card. */
+  within?: Box | null;
+  /** The side of his canvas in CSS pixels, if a prop needs more than 360.
+      Up to 560, and for as short a time as will do. */
+  room?: number;
   /** Nothing changes without new input: stop drawing. */
   settled: boolean;
 };
@@ -41,19 +69,77 @@ export type Scene = {
   id: SceneId;
   /** 0 to 1, how much it wants him; the highest wins, 0 means not here. */
   wants: () => number;
-  enter: (from: SceneId | null) => void;
+  /** `placed`: a way across has already stood him at start() or end(). */
+  enter: (from: SceneId | null, placed?: boolean) => void;
   /** dt in seconds. */
   update: (dt: number) => Drawn;
   exit: (to: SceneId | null) => void;
   /** After exit: he has moved out of the window. */
   gone: () => boolean;
+  /** Where he first stands coming down the page, and coming back up it, for
+      the ways between sections (travel.ts). Read live, every frame. */
+  start?: () => Drawn;
+  end?: () => Drawn;
+  /** He goes out of this scene by himself (its exit() is played) before a way
+      across begins. */
+  leaves?: (to: SceneId) => boolean;
+  /** A visitor clicked on him, at this point of the window. */
+  poke?: (at: Point) => void;
+  /** Nothing has happened for BORED_S. Once each time he comes in. */
+  bored?: () => void;
+  /** Something happened on the page (events.ts). */
+  hear?: (event: string) => void;
+};
+
+/** One way from a section to the next, drawn in place of leaving and coming
+    in (travel.ts). */
+export type Crossing = {
+  to: SceneId;
+  /** The next frame, or null once he's there. Settled means he's waiting for
+      the page to come: nothing to draw until the next scroll. */
+  update: (dt: number) => Drawn | null;
+  /** He ends standing at the scene's start() or end(); if not, he's out of
+      the window and the scene brings him in. */
+  placed: boolean;
+  /** In the air for as long as the page takes: not a part that could get stuck. */
+  waits: boolean;
+  /** That spot, for as long as the scene doesn't want him yet. */
+  rest: () => Drawn | null;
+};
+export type Going = {
+  from: SceneId | null;
+  to: Scene;
+  /** What was drawn last, or null when he's out of the window already. */
+  last: Drawn | null;
+  /** Seconds since the page last moved. */
+  idle: () => number;
+};
+export type Travel = {
+  /** Whether there's a way of ours into `to`, from the scene he's in or was in last. */
+  goes: (current: Scene | null, from: SceneId | null, to: Scene) => boolean;
+  cross: (going: Going) => Crossing;
+  /** The section after or before this one. */
+  beside: (id: SceneId, down: boolean) => SceneId | null;
+  /** The section in the middle of the window. */
+  here: () => SceneId;
 };
 
 const SIDE = 360;
-/** A scene should be still this long after he came in or was last disturbed. */
-const SETTLE_S = 5;
+/** A scene should be still 5 s after he came in or was last disturbed; by now it has to be. */
+const SETTLE_S = 7;
 /** A way out may take this long; then he's taken away. */
 const LEAVE_S = 2.5;
+/** And a way across this long, not counting any wait for the page. */
+const CROSS_S = 6;
+/** Scrolled back this far (CSS pixels), the visitor has turned round. */
+const TURN = 60;
+/** Quicker than this, in windows a second, the page is jumping: he goes with
+    it, and stays away until it's under CALM. */
+const RUSH = 3.5;
+const CALM = 1.2;
+const BORED_S = 20;
+/** Clicks on these are for the page, not for him. */
+const CONTROLS = "a, button, input, textarea, select, label, summary, [role='button'], [data-cursor], [contenteditable='true']";
 
 /** His height for a scene, a little larger in a taller window. */
 export const runnerHeight = (id: SceneId) => {
@@ -99,7 +185,7 @@ const allowed = () => window.innerWidth >= LG && !isSoftwareRendering();
 export const onlyScene = (): SceneId | null => (import.meta.env.DEV ? (new URLSearchParams(location.search).get("runner") as SceneId | null) : null);
 
 /** Starts him in a fixed layer of the page; returns how to stop. */
-export const startRunner = (layer: HTMLElement) => {
+export const startRunner = (layer: HTMLElement, travel: Travel | null = null) => {
   let figure: RunnerFigure | null = null;
   let loading = false;
   let over = false;
@@ -111,11 +197,14 @@ export const startRunner = (layer: HTMLElement) => {
   let before = 0;
   let nodUp = 0;
   let nodSide = 0;
+  let crossing: Crossing | null = null;
+  let last: Drawn | null = null;
+  let boredom = 0;
+  let wasBored = false;
+  /** Where his hips are and how tall he is, while he's on the page. */
+  let body: (Point & { height: number }) | null = null;
   const only = onlyScene();
-
-  const line = document.createElement("div");
-  line.style.cssText = "position:absolute;left:0;top:0;height:2px;width:100px;border-radius:2px;transform-origin:0 50%;display:none;will-change:transform";
-  layer.append(line);
+  const extras = makeExtras(layer);
 
   const load = () => {
     if (figure || loading || !allowed() || !scenes.size) return;
@@ -148,19 +237,24 @@ export const startRunner = (layer: HTMLElement) => {
 
   const hide = () => {
     onPage = false;
+    body = null;
     if (figure) figure.canvas.style.display = "none";
-    line.style.display = "none";
+    extras.hide();
   };
 
   /** Puts him where the scene says; true while his head has further to turn.
       `snap` looks there at once. */
   const show = (d: Drawn, dt: number, snap: boolean) => {
     const f = figure!;
-    f.size(SIDE, d.height);
+    const side = Math.min(560, Math.max(SIDE, d.room ?? 0));
+    f.canvas.style.width = f.canvas.style.height = `${side}px`;
+    f.size(side, d.height);
     f.set(d.pose);
+    f.squash(d.squash ?? 1);
+    f.face(d.face ?? "calm");
     f.turn(d.yaw, d.pitch, d.roll);
     const place = () => {
-      const g = d.anchor === "grip" ? f.grip() : { x: 0, y: d.anchor === "seat" ? f.seat() : f.sole() };
+      const g = d.anchor === "grip" ? f.grip() : { x: 0, y: d.anchor === "seat" ? f.seat() : d.anchor === "feet" ? f.sole() : 0 };
       return { x: d.x - g.x, y: d.y - g.y };
     };
     let at = place();
@@ -170,22 +264,33 @@ export const startRunner = (layer: HTMLElement) => {
     nodSide += (nod.side - nodSide) * k;
     f.nod(nodUp, nodSide);
     at = place();
+    f.props((d.props ?? []).map((p): PropUse => (p.at === "page" ? { ...p, at: "world", offset: [(p.offset[0] - at.x) / d.height, (at.y - p.offset[1]) / d.height, p.offset[2]] } : p)));
     f.draw();
     const ratio = Math.min(2, devicePixelRatio || 1);
     const whole = (n: number) => Math.round(n * ratio) / ratio;
-    f.canvas.style.transform = `translate3d(${whole(at.x - SIDE / 2)}px,${whole(at.y - SIDE / 2)}px,0)`;
+    const left = whole(at.x - side / 2);
+    const top = whole(at.y - side / 2);
+    f.canvas.style.transform = `translate3d(${left}px,${top}px,0)`;
     f.canvas.style.display = "";
     onPage = true;
+    body = { x: at.x, y: at.y, height: d.height };
+    last = d;
+    const end = (e: End): Point => {
+      if (typeof e !== "string") return e;
+      const p = f.spot(e);
+      return { x: at.x + p.x, y: at.y + p.y };
+    };
+    const lines = (d.lines ?? []).map((l) => [end(l.from), end(l.to)] as [Point, Point]);
     if (d.line) {
       const g = f.grip();
-      const x = at.x + g.x;
-      const y = at.y + g.y;
-      const dx = d.line.x - x;
-      const dy = d.line.y - y;
-      line.style.background = currentTheme() === "dark" ? "#9cc2ff" : "#1d3fbf";
-      line.style.transform = `translate3d(${x}px,${y - 1}px,0) rotate(${Math.atan2(dy, dx)}rad) scaleX(${Math.hypot(dx, dy) / 100})`;
-      line.style.display = "";
-    } else line.style.display = "none";
+      lines.push([{ x: at.x + g.x, y: at.y + g.y }, d.line]);
+    }
+    extras.lines(lines);
+    extras.clip(f.canvas, { x: left, y: top, width: side, height: side }, d.behind, d.within);
+    if (d.mark) {
+      const over = f.spot("head", [0, 0.24 + (d.markUp ?? 0), 0]);
+      extras.mark(d.mark, at.x + over.x, at.y + over.y, d.height, !still());
+    } else extras.mark(null);
     return Math.abs(nod.up - nodUp) + Math.abs(nod.side - nodSide) > 0.005;
   };
 
@@ -194,21 +299,125 @@ export const startRunner = (layer: HTMLElement) => {
   const release = () => {
     from = current?.id ?? from;
     current = null;
+    crossing = null;
     leaving = false;
     hide();
+  };
+
+  // ---- on the way between two scenes (travel.ts) ----
+
+  let crossed = 0; // seconds of it, not counting waits
+  let down = true;
+  let furthest = window.scrollY;
+  let scrolledAt = 0;
+  // The sections on either side, for where nobody wants him.
+  let above: SceneId | null = null;
+  let below: SceneId | null = null;
+  let inside: SceneId | null = null;
+  let insideAt = 0;
+
+  /** The scene he should be in or on the way to; between two that don't want
+      him, the one ahead. */
+  const heading = (next: Scene | null): Scene | null => {
+    const y = window.scrollY;
+    if (down ? y > furthest : y < furthest) furthest = y;
+    else if (Math.abs(y - furthest) > TURN) {
+      down = !down;
+      furthest = y;
+    }
+    if (!travel || only || still() || borrower || !allowed()) return null;
+    if (next) {
+      inside = next.id;
+      insideAt = y;
+      return next;
+    }
+    if (inside) {
+      // Just out of a section, by the top or the bottom.
+      const under = y >= insideAt;
+      above = under ? inside : travel.beside(inside, false);
+      below = under ? travel.beside(inside, true) : inside;
+      inside = null;
+      down = under;
+      furthest = y;
+    }
+    // Come from somewhere else on the page altogether: to where that is.
+    if (!above && !below) return scenes.get(travel.here()) ?? null;
+    const id = down ? below : above;
+    return (id && scenes.get(id)) || null;
+  };
+  const cross = (to: Scene, start: Drawn | null) => {
+    crossed = 0;
+    crossing = travel!.cross({ from, to, last: start, idle: () => (performance.now() - scrolledAt) / 1000 });
+  };
+
+  let speed = 0; // of the page, in windows a second
+  let scrollY = window.scrollY;
+  let rushing = false;
+  /** The page is jumping: left where he was on it, he's swept away with it. */
+  const swept = (by: number, dt: number): boolean => {
+    above = below = inside = null;
+    if (current || crossing) {
+      current?.exit(null);
+      from = current?.id ?? from;
+      current = null;
+      crossing = null;
+      leaving = false;
+    }
+    if (onPage && last) {
+      const { x, anchor, height, yaw, roll, pitch, pose } = last;
+      const d: Drawn = { x, y: last.y - by, anchor, height, yaw, roll, pitch, pose, face: "shocked", mark: "!", settled: false };
+      if (outside(d)) hide();
+      else show(d, dt, false);
+    }
+    return true;
   };
 
   /** One frame; true while there's more to come. */
   const step = (dt: number): boolean => {
     const asStill = still();
     let arrived = false;
+    let placed = false;
     const next = choose();
+    const to = heading(next);
+    const by = window.scrollY - scrollY;
+    scrollY = window.scrollY;
+    speed += (Math.abs(by) / innerHeight / Math.max(dt, 1 / 120) - speed) * (1 - Math.exp(-25 * dt));
+    rushing = !!travel && !only && !asStill && !borrower && speed > (rushing ? CALM : RUSH);
+    if (rushing) return swept(by, dt);
+    if (!current && !crossing && onPage) hide();
+    if (crossing && !to) release();
+    if (crossing && to && crossing.to !== to.id) {
+      // Turned round, or gone further, on the way.
+      from = crossing.to;
+      cross(to, onPage ? last : null);
+    }
+    if (current && !leaving && to && to !== current && !current.leaves?.(to.id) && travel!.goes(current, from, to)) {
+      current.exit(to.id);
+      from = current.id;
+      current = null;
+      cross(to, last);
+    }
     if (current && !leaving && next !== current) {
       leaving = true;
       clock = 0;
       current.exit(next?.id ?? (borrower ? "footer" : null));
     }
     if (current && leaving && (asStill || current.gone() || clock > LEAVE_S || !allowed())) release();
+    if (!current && !crossing && to && travel!.goes(null, from, to)) cross(to, null);
+    if (crossing) {
+      const d = crossing.update(dt);
+      if (d && !d.settled && !crossing.waits) crossed += dt;
+      if (d && crossed < CROSS_S) {
+        const turning = show(d, dt, !onPage);
+        return !d.settled || turning;
+      }
+      // There. If the page isn't, he waits for it.
+      const rest = !next && crossing.placed ? crossing.rest() : null;
+      if (rest) show(rest, dt, false);
+      if (!next) return false;
+      placed = crossing.placed;
+      crossing = null;
+    }
     if (!current) {
       if (borrower) {
         borrower();
@@ -217,8 +426,9 @@ export const startRunner = (layer: HTMLElement) => {
       if (!next) return false;
       current = next;
       clock = 0;
-      arrived = true;
-      next.enter(from);
+      wasBored = false;
+      arrived = !placed;
+      next.enter(from, placed);
       if (asStill) for (let i = 0; i < SETTLE_S * 60 && !next.update(1 / 60).settled; i++); // straight to where it ends
     }
     clock += dt;
@@ -243,9 +453,20 @@ export const startRunner = (layer: HTMLElement) => {
     before = now;
     if (step(dt)) frame = requestAnimationFrame(tick);
   };
+  const wait = () => {
+    clearTimeout(boredom);
+    if (wasBored || !current?.bored || still()) return;
+    boredom = window.setTimeout(() => {
+      if (!current?.bored || leaving || still() || document.hidden || stageState.covered) return;
+      wasBored = true;
+      current.bored();
+      kick();
+    }, BORED_S * 1000);
+  };
   const kick = () => {
     if (over) return;
     load();
+    wait();
     if (!leaving) clock = 0;
     if (!figure) {
       // Nobody to wait for: he isn't here yet.
@@ -261,6 +482,20 @@ export const startRunner = (layer: HTMLElement) => {
   const onMove = (e: PointerEvent) => {
     if (e.pointerType !== "touch" && current && !leaving) kick();
   };
+  /** Is this point of the window on him? */
+  const on = (x: number, y: number) => !!body && Math.abs(x - body.x) < body.height * 0.3 && Math.abs(y - body.y) < body.height * 0.55;
+  const onClick = (e: MouseEvent) => {
+    if (!current?.poke || leaving || still() || !on(e.clientX, e.clientY)) return;
+    if (e.target instanceof Element && e.target.closest(CONTROLS)) return;
+    current.poke({ x: e.clientX, y: e.clientY });
+    kick();
+  };
+  const offClick = onRunner((x, y) => !!current?.poke && !leaving && !still() && on(x, y));
+  const offTold = onTold((event) => {
+    if (!current?.hear || leaving) return;
+    current.hear(event);
+    kick();
+  });
   const onMotion = () => {
     // Paused in the middle of something: straight to where it ends.
     if (still() && current && !leaving) for (let i = 0; i < SETTLE_S * 60 && !current.update(1 / 60).settled; i++);
@@ -271,11 +506,16 @@ export const startRunner = (layer: HTMLElement) => {
     kick();
   });
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  addEventListener("scroll", kick, { passive: true });
+  const onScroll = () => {
+    scrolledAt = performance.now();
+    kick();
+  };
+  addEventListener("scroll", onScroll, { passive: true });
   addEventListener("resize", kick);
   addEventListener("pointermove", onMove, { passive: true });
+  addEventListener("click", onClick);
   document.addEventListener("visibilitychange", kick);
-  const offs = [onMotionPaused(onMotion), onCovered(kick)];
+  const offs = [offClick, offTold, onMotionPaused(onMotion), onCovered(kick)];
   kick();
 
   return () => {
@@ -283,14 +523,16 @@ export const startRunner = (layer: HTMLElement) => {
     wake = () => {};
     cancelAnimationFrame(frame);
     theme.disconnect();
-    removeEventListener("scroll", kick);
+    removeEventListener("scroll", onScroll);
     removeEventListener("resize", kick);
     removeEventListener("pointermove", onMove);
+    removeEventListener("click", onClick);
+    clearTimeout(boredom);
     document.removeEventListener("visibilitychange", kick);
     offs.forEach((off) => off());
     hide();
     figure?.canvas.remove();
     figure?.dispose();
-    line.remove();
+    extras.dispose();
   };
 };

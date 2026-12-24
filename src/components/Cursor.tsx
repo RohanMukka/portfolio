@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { motion, useMotionValue, useSpring } from "framer-motion";
 import { useMedia } from "../lib/useMedia";
+import { runnerAt } from "../runner/events";
 import { stageState } from "../stage/store";
 
 type Mode = "default" | "link" | "label" | "text";
@@ -9,13 +10,15 @@ type Mode = "default" | "link" | "label" | "text";
 // shows that word in a pill; links and buttons grow the ring; open space
 // inside data-cursor-hint="…" shows a small hint beside the ring; text
 // fields get the system caret.
-const read = (target: EventTarget | null): { mode: Mode; label: string; hint: string } => {
+const read = (target: EventTarget | null, x: number, y: number): { mode: Mode; label: string; hint: string } => {
   const el = target instanceof Element ? target : null;
   if (!el) return { mode: "default", label: "", hint: "" };
   if (el.closest("input, textarea, select, [contenteditable='true']")) return { mode: "text", label: "", hint: "" };
   const labelled = el.closest<HTMLElement>("[data-cursor]");
   if (labelled) return { mode: "label", label: labelled.dataset.cursor ?? "", hint: "" };
   if (el.closest("a, button, [role='button'], label, summary")) return { mode: "link", label: "", hint: "" };
+  // Runner takes no clicks from the page, but can be poked.
+  if (runnerAt(x, y)) return { mode: "link", label: "", hint: "" };
   return { mode: "default", label: "", hint: el.closest<HTMLElement>("[data-cursor-hint]")?.dataset.cursorHint ?? "" };
 };
 
@@ -57,7 +60,7 @@ const Cursor = () => {
         away = false;
       }
       setShown(true);
-      update(read(e.target));
+      update(read(e.target, e.clientX, e.clientY));
     };
     // Things also change under a still pointer: scrolling slides new ones in,
     // the network sways its tags away, a case study opens over the page. So
@@ -69,7 +72,7 @@ const Cursor = () => {
       if (away || frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        update(read(document.elementFromPoint(last.current.x, last.current.y)));
+        update(read(document.elementFromPoint(last.current.x, last.current.y), last.current.x, last.current.y));
       });
     };
     const poll = window.setInterval(() => {

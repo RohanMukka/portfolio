@@ -19,7 +19,7 @@ default export. It's found and loaded by itself; nothing else needs a change.
 - `height` is `runnerHeight(id)`, about 130 px for the hero and 100 px for About and Skills. It doesn't change during a scene.
 - He leaves by moving out of the window, never by fading. After 2.5 s, or once outside, he's taken away.
 - `settled: true` within 5 seconds of arriving or of the last input; then nothing runs. Scrolling, the pointer, resizing and the theme wake him by themselves, `wakeRunner()` does it for anything else.
-- `anchor`: `"feet"` (soles), `"grip"` (right hand, for hanging) or `"seat"` (for `POSES.sit`).
+- `anchor`: `"feet"` (soles), `"grip"` (right hand, for hanging), `"seat"` (for `POSES.sit`) or `"hips"`.
 - The canvas is 360 px square around his hips; `line` is a separate element and can be any length.
 
 Handled once, in the director, so a scene needn't: the nav's pause button
@@ -29,14 +29,23 @@ without a graphics card there are no scenes here, only the footer. He loads
 after the hero's intro, when the browser is idle; if that takes more than
 6 s after the intro, the hero's scene is skipped for the visit.
 
-## Differences from the first draft of this interface
+## What he can do
 
-- Scenes are default exports found by file name, not registered by the section.
-- `Drawn.anchor` can also be `"seat"`. `POSES` also has `fly`, `reach`, `climb2` and `wave2` (mix to and fro with `climb` and `wave`), and `swingAt(v)` gives any point of a swing.
-- `wave` uses the left hand, so the right can hold the line.
-- Yaw turns him towards +x: 0 faces the visitor, 1 is nearly side on, facing right.
-- Poses are in his own space, before yaw, pitch and roll. They're drawn exactly as given; ease between them with `mix`.
-- The footer isn't a scene. It draws him in among its letters, and uses `borrowRunner(ready)`: `ready` is called once he has left the page above, and the function it returns gives him back.
+All of it is optional on the `Drawn` a scene returns, and lasts only as long as it's there.
+
+- `face`: what the visor shows (`faces.ts`). `mark`: a sign over his head (`extras.ts`).
+- `squash`: below 1 squashed, above it stretched.
+- `props`: things he wears, holds or stands on. One file each in `props/`, exporting `make() → { object, update?(t) }`, found by its name. Held `at` a bone, `palmL`, `palmR`, `"world"` (from his hips, not turning with him) or `"page"` (at a point of the window). Sizes and offsets are in his heights.
+- `line`, `lines`: ropes, between points of the window and places on him.
+- `behind`: boxes of the window that hide him. `within`: the only box he shows in.
+- `anchor: "hips"`: the middle of him, for anything in the air. `room`: a larger canvas for a moment.
+- `poke(at)`: a visitor clicked on him. `bored()`: 20 seconds without anything. `hear(event)`: something on the page called `tellRunner(event)` (`events.ts`, which also has `nudge`, to push a page element).
+- `beats.ts`: `play(beats, t)` turns a list of moments into everything between them.
+- `travel.ts`, if there is one, draws the way from one section to the next: from `last` to the next scene's `start()` or `end()`.
+
+Yaw turns him towards +x: 0 faces the visitor, 1 is nearly side on, facing
+right. Poses are in his own space, before yaw, pitch and roll. The footer isn't
+a scene: it draws him in among its letters and uses `borrowRunner(ready)`.
 
 ## Looking at it
 
