@@ -70,6 +70,20 @@ export const useArrival = (ref: RefObject<HTMLElement | null>, ready: boolean, a
   }, [ref, ready, live, arrive]);
 };
 
+/** True from when the element is within a couple of screens: time to load
+    what it needs. */
+export const useNear = (ref: RefObject<HTMLElement | null>) => {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    const watch = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: "150% 0px" });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [ref, near]);
+  return near;
+};
+
 /** A canvas of dots filling `box`. `make` builds the scene for a size, as it
     stands now; `play` runs a step from 0 to 1 over `ms`. */
 export const useDots = <S extends DotScene>(make: (box: HTMLElement) => S) => {

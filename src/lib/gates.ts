@@ -12,6 +12,8 @@ export const GATES: Gate[] = [
   { id: "D", side: "West", capacity: 18000, occupancy: 3100, flow: 240, constraint: "VIP only" },
 ];
 export const CROWDED = GATES[2];
+/** How full a gate is, in percent. */
+export const full = (g: Gate) => Math.round((g.occupancy / g.capacity) * 100);
 
 export const project = (from: Gate, to: Gate) => {
   if (to.constraint) return { refused: to.constraint } as const;

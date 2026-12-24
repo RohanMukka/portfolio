@@ -29,6 +29,9 @@ const LURK_S = 0.7;
 // From his soles to his middle, in heights.
 const HIPS = 0.44;
 
+const SMALL = 0.36; // how much of his height he loses on the pitch
+const LEAP_S = 0.95;
+/** How tall he is everywhere but on the pitch. */
 const tall = () => runnerHeight("work");
 
 // ---- the page ----
@@ -74,8 +77,20 @@ const boxOf = (i: number) => {
 };
 const hasAisle = () => !!page?.leads.length && boxOf(0).left - wordsEnd > AISLE * tall();
 
+/** The middle of SafeFlow's pitch, once its stadium is up (Reroute.tsx). He
+    goes in and stands on it, a giant among the crowd. */
+const pitch = () => {
+  const el = page!.leads[2]?.card.querySelector<HTMLElement>("[data-pitch]");
+  return el?.style.translate ? el : null;
+};
+const goesIn = (i: number) => i === 2 && Math.abs(stageState.tourAt - 2) < 0.12 && !!pitch();
+
 /** His spot in the aisle: near the box, his feet level with its bottom. */
 const spotAt = (i: number): Point => {
+  if (inside) {
+    const at = pitch()!.getBoundingClientRect();
+    return { x: at.left, y: at.top };
+  }
   const box = boxOf(i);
   return { x: Math.max((wordsEnd + box.left) / 2, box.left - tall() * 1.05), y: Math.min(box.bottom, innerHeight - 8) };
 };
@@ -118,6 +133,9 @@ const bitOf = (act: string) => ACTS[act.split(" ")[0]];
 // ---- Runner now ----
 
 let place: Place = "lead";
+/** On SafeFlow's pitch, and how far he has shrunk to fit it (0 to 1). */
+let inside = false;
+let small = 0;
 let act = "";
 let since = 0;
 /** A click on him or a long wait plays this over his act. */
@@ -213,7 +231,7 @@ const boxes = (): Box[] => {
 };
 
 const draw = (feet: Point, bit: Bit, spot: Point, settled: boolean): Drawn => {
-  const h = tall();
+  const h = tall() * (1 - SMALL * smooth(0, 1, small));
   last = feet;
   return {
     x: feet.x,
@@ -228,7 +246,7 @@ const draw = (feet: Point, bit: Bit, spot: Point, settled: boolean): Drawn => {
     face: bit.face ?? "calm",
     mark: bit.mark ?? null,
     props: props(bit, pose, spot, h),
-    behind: place === "lead" || dive || off.t < 1 ? boxes() : [],
+    behind: !inside && (place === "lead" || dive || off.t < 1) ? boxes() : [],
     // Whatever he does beside a box, never over the words.
     within: place === "lead" ? { x: wordsEnd + 4, y: 0, width: innerWidth, height: innerHeight } : null,
     line: bit.hook ?? (bit.rope !== undefined ? rope(bit.rope) : null),
@@ -255,6 +273,18 @@ const update = (dt: number): Drawn => {
   const tour = clamp(stageState.tourAt, 0, Math.max(0, count - 1));
   const near = Math.round(tour);
   const f = tour - Math.floor(tour);
+
+  // In over the edge of the box, and out again when it goes.
+  const goes = goal === "lead" && !(lurk > 0 && !paused) && goesIn(near);
+  if (goes !== inside) {
+    inside = goes;
+    pitch()?.toggleAttribute("data-on", goes);
+    if (place === "lead" && goal === "lead" && !(f > 0.02 && f < 0.98) && !changing) {
+      const to = spotAt(near);
+      off = { x: last.x - to.x, y: last.y - to.y, t: 0 };
+    }
+  }
+  small = paused ? Number(inside) : clamp(small + ((inside ? dt : -dt) / LEAP_S) * 1.1);
 
   // To another part of the section.
   if (goal !== place && !dive) {
@@ -344,7 +374,7 @@ const update = (dt: number): Drawn => {
     bit = place === "end" ? HANGS : extra ? extra.bit(extra.t) : (bitOf(act)?.(since) ?? { pose: B.STAND, yaw: 0.3 });
     if (off.t < 1 && !paused) {
       const { dx } = bit;
-      bit = { pose: B.FALL, yaw: 0.3, face: "shocked" };
+      bit = inside ? { pose: off.t < 0.7 ? B.TUCK : B.FALL, yaw: 1.2, pitch: Math.PI * 2 * smooth(0.1, 0.75, off.t), face: "happy" } : { pose: B.FALL, yaw: 0.3, face: "shocked" };
       if (place === "ledge") {
         bit.dx = dx;
         if (off.t > trip.falls) bit = { ...bit, pose: RUN(off.t * trip.s * 26), yaw: off.x > 0 ? -1.3 : 1.3, face: "effort" };
@@ -354,12 +384,16 @@ const update = (dt: number): Drawn => {
   }
 
   if (off.t < 1) {
-    off.t = Math.min(1, off.t + dt / (place === "ledge" ? trip.s : DROP_S));
+    off.t = Math.min(1, off.t + dt / (place === "ledge" ? trip.s : inside ? LEAP_S : DROP_S));
     landed = 0;
     busy = true;
     const down = place === "ledge" ? clamp(off.t / Math.max(trip.falls, 0.01)) : off.t;
     const along = place === "ledge" ? clamp((off.t - trip.falls) / Math.max(1 - trip.falls, 0.01)) : smooth(0, 1, off.t);
-    at = { x: at.x + off.x * (1 - along), y: at.y + off.y * (1 - down * down) };
+    // Up beside the box first, then in over its edge: never across its buttons.
+    const over = clamp((off.t - 0.3) / 0.7);
+    at = inside
+      ? { x: at.x + off.x * (1 - smooth(0.32, 1, off.t)), y: at.y + off.y * (1 - smooth(0, 0.55, off.t)) - 4 * over * (1 - over) * h * 0.6 }
+      : { x: at.x + off.x * (1 - along), y: at.y + off.y * (1 - down * down) };
   }
   const flat = off.t >= 1 && landed < 0.22 && place !== "end" ? 1 - 0.24 * (1 - landed / 0.22) : 1;
   if (off.t >= 1) landed += dt;
