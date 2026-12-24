@@ -3,7 +3,7 @@
 export const TITLE = "Six years,\n*two countries.*";
 
 export const INTRO =
-  "I'm Rohan. I studied computer science in Hyderabad, took an ML internship the summer I graduated, and crossed the world to Oklahoma for the M.S. This is the path, and what I built along it.";
+  "I'm Rohan. I studied computer science in Hyderabad, took an ML internship the summer I graduated, and crossed the world to Oklahoma for the M.S. I now work at the university as a software engineer. This is the path, and what I built along it.";
 
 export type Chapter = {
   when: string;
@@ -35,7 +35,7 @@ export const CHAPTERS: Chapter[] = [
     when: "2026 — now",
     where: "University of Oklahoma",
     heading: "Software Engineer.",
-    body: "Since July 2026. Before that I was a student programmer there, from January to May 2026.",
+    body: "Since July 2026 I build Python automation, REST APIs and dashboards for the identity and access systems that serve 35,000+ students, faculty and staff, and I cut the latency of their SQL reports by 40%. From January to May I was a student programmer there, rebuilding a department's website with Python and React.",
   },
   {
     when: "Alongside",
