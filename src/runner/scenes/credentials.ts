@@ -404,7 +404,7 @@ const update = (dt: number): Drawn => {
   const wanted = clamp(-speed * 0.09, -0.6, 0.6);
   for (let left = dt; left > 0; left -= 1 / 120) {
     const step = Math.min(left, 1 / 120);
-    bendSpeed += (60 * (wanted - bend) - 5.5 * bendSpeed) * step;
+    bendSpeed += (60 * (wanted - bend) - 9 * bendSpeed) * step;
     bend += bendSpeed * step;
   }
   if (rolls > 0 && (Math.abs(bend - wanted) > 0.004 || Math.abs(bendSpeed) > 0.02)) busy = true;
@@ -494,8 +494,11 @@ const scene: Scene = {
     const below = cameFrom === "contact" || cameFrom === "footer";
     if (below || ruleY() < NAV + tall()) {
       topSpot();
-      set(placed ? "ride" : "out");
-      if (!placed) {
+      // Brought as far as the hairline, which has gone by: that's no place on
+      // the crystal either.
+      const there = placed && below;
+      set(there ? "ride" : "out");
+      if (!there) {
         // Nobody brought him: in from above.
         from.y = -tall() * 1.4;
         since = OUT_S * 0.5;

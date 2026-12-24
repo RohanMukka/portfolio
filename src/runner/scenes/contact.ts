@@ -51,7 +51,8 @@ const wanted = (): Stop | null => {
   const ring = ringAt();
   if (!ring?.roomy) return null;
   const low = ring.y + ring.r;
-  if (low > vh + (stop === "ring" ? 60 : -4) || low < NAV + tall()) return null;
+  // On a low window the menu stops with its foot just under the edge.
+  if (low > vh + (stop === "ring" ? 60 : tall() * 0.45) || low < NAV + tall()) return null;
   // The points gather into the ring a little after the page has stopped, and
   // nothing on the page moves then: ask again shortly.
   if (stop !== "ring" && stageState.chapter < GATHERING) {

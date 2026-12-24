@@ -114,7 +114,7 @@ const FinalCTA = () => {
   };
 
   return (
-    <section id="contact" data-chapter="contact" className="relative px-6 pt-24 md:pt-32">
+    <section id="contact" data-chapter="contact" className="relative scroll-mt-[-5.5rem] md:scroll-mt-[-7.5rem] px-6 pt-24 md:pt-32">
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center gap-4 hud text-primary-secondary">
           <span className="text-accent">05</span>
@@ -133,7 +133,7 @@ const FinalCTA = () => {
             <RevealLines title={'Let’s\n*talk.*'} progress={p} />
           </h2>
           <motion.p
-            className="mt-10 hud text-primary-secondary"
+            className="mt-28 md:mt-6 hud text-primary-secondary"
             initial={{ opacity: 0, y: 12 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true, margin: '-10%' }}

@@ -127,7 +127,7 @@ let off = { x: 0, y: 0, t: 1 };
 /** How long that takes, and the part of it he falls. */
 let trip = { s: DROP_S, falls: 1 };
 /** On his way behind the last card (up: back again), 0 → 1. */
-let dive: { s: number; up: boolean } | null = null;
+let dive: { s: number; up: boolean; from: Point } | null = null;
 let changing = false;
 /** Seconds since his feet last hit the ground. */
 let landed = 1;
@@ -261,7 +261,12 @@ const update = (dt: number): Drawn => {
     const under = goal === "end" || place === "end";
     const before = place;
     place = goal;
-    if (under && !paused && before !== "lead" && goal !== "lead") dive = { s: 0, up: before === "end" };
+    if (under && !paused && before !== "lead" && goal !== "lead") {
+      // From wherever he was on his way.
+      const at = before === "end" ? { x: grip().x, y: grip().y + h * 1.12 } : ledge();
+      dive = { s: 0, up: before === "end", from: before === "end" ? { x: 0, y: 0 } : { x: last.x - at.x, y: last.y - at.y } };
+      off = { x: 0, y: 0, t: 1 };
+    }
     else {
       // Down onto it, never across what's under it: from over the window if
       // the page has jumped.
@@ -272,6 +277,9 @@ const update = (dt: number): Drawn => {
     }
     act = "";
     extra = null;
+    // Whatever was left of the change of boxes stays behind with them.
+    changing = false;
+    lurk = 0;
   }
 
   let at: Point;
@@ -285,7 +293,8 @@ const update = (dt: number): Drawn => {
     const end = grip();
     const over = smooth(0, 0.42, s);
     const down = clamp((s - 0.4) / 0.6);
-    at = { x: top.x + (end.x - top.x) * over, y: top.y - 4 * over * (1 - over) * h * 0.5 + (end.y + h * 1.12 - top.y) * down * down };
+    const still = 1 - smooth(0, 0.4, s);
+    at = { x: top.x + (end.x - top.x) * over + dive.from.x * still, y: top.y + dive.from.y * still - 4 * over * (1 - over) * h * 0.5 + (end.y + h * 1.12 - top.y) * down * down };
     bit = { pose: s < 0.4 ? RUN(s * 45) : B.FALL, yaw: s < 0.4 ? 1.2 : 0.3, face: "shocked" };
     busy = true;
     if (dive.s >= 1) {

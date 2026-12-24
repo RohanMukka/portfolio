@@ -353,6 +353,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
   let speed = 0; // of the page, in windows a second
   let scrollY = window.scrollY;
   let rushing = false;
+  let thrown = 0; // the way a jump of the page sent him, in pixels a second
   /** The page is jumping: left where he was on it, he's swept away with it. */
   const swept = (by: number, dt: number): boolean => {
     above = below = inside = null;
@@ -363,9 +364,10 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
       crossing = null;
       leaving = false;
     }
+    if (by) thrown = -Math.sign(by) * Math.max(1400, Math.abs(by) / Math.max(dt, 1 / 120));
     if (onPage && last) {
       const { x, anchor, height, yaw, roll, pitch, pose } = last;
-      const d: Drawn = { x, y: last.y - by, anchor, height, yaw, roll, pitch, pose, face: "shocked", mark: "!", settled: false };
+      const d: Drawn = { x, y: last.y + (by ? -by : thrown * dt), anchor, height, yaw, roll, pitch, pose, face: "shocked", mark: "!", settled: false };
       if (outside(d)) hide();
       else show(d, dt, false);
     }
@@ -384,6 +386,9 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     speed += (Math.abs(by) / innerHeight / Math.max(dt, 1 / 120) - speed) * (1 - Math.exp(-25 * dt));
     rushing = !!travel && !only && !asStill && !borrower && speed > (rushing ? CALM : RUSH);
     if (rushing) return swept(by, dt);
+    // The page has stopped before he was out of the window: he flies on.
+    if (thrown && !current && !crossing && onPage && last && !asStill) return swept(0, dt);
+    thrown = 0;
     if (!current && !crossing && onPage) hide();
     if (crossing && !to) release();
     if (crossing && to && crossing.to !== to.id) {

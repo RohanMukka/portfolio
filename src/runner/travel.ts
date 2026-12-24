@@ -301,7 +301,6 @@ const catapult = (c: Context): Part => {
   let v = 0;
   let spin = 0;
   const from = { x: c.now.x, y: c.now.y };
-  const seat = sag(0);
   return (dt) => {
     if (c.now.y < top(c.h)) {
       releaseRings();
@@ -310,10 +309,11 @@ const catapult = (c: Context): Part => {
     t += dt * c.hurry();
     if (t < 0.5) {
       const by = smooth(0, 0.42, t);
+      // Only how far it gives: the ring itself is leaving with the camera.
+      const flat = sag(0);
       const at = sag(by);
       settleTo(c, dt, t < 0.12 ? c.now.pose : B.CROUCH, 0.2, 0, 0, 16);
-      const moved = at && seat ? { x: at.x - seat.x, y: at.y - seat.y } : { x: 0, y: by * c.h * 0.5 };
-      return put(c, from.x + moved.x, from.y + moved.y, { face: "effort", mark: t > 0.15 ? "sweat" : null, squash: 1 - 0.22 * by });
+      return put(c, from.x + at.x - flat.x, from.y + at.y - flat.y, { face: "effort", mark: t > 0.15 ? "sweat" : null, squash: 1 - 0.22 * by });
     }
     if (!v) v = -Math.max(1500, innerHeight * 2.1);
     if (t < 0.75) sag(-0.35 * Math.exp((0.5 - t) * 6));
@@ -377,10 +377,21 @@ const parachute = (c: Context): Part => {
 /** Falls in from the top, turning, and lands in the scene's first pose. */
 const dropIn = (c: Context, flips: number): Part => {
   let last: Part | null = null;
+  let up = 0;
   return (dt) => {
     const g = c.goal();
     if (!g) return null;
-    if (last) return last(dt);
+    if (last) {
+      if (!up && g.y > c.h * 0.4) return last(dt);
+      // The place has gone out of the top on his way down: back up he goes.
+      if (c.now.y < top(c.h)) {
+        c.missed = true;
+        return null;
+      }
+      up += 5200 * dt;
+      settleTo(c, dt, B.PULL, 0.2, 0, 0);
+      return put(c, c.now.x, c.now.y - up * dt, { line: { x: c.now.x, y: -40 }, face: "shocked" });
+    }
     c.now.x = g.x;
     c.now.pitch = g.pitch;
     // Up there for as long as it takes the page to come.
@@ -402,15 +413,19 @@ const skydive = (c: Context): Part => {
     if (!g) return null;
     if (last) return last(dt);
     if (past(c, g, true)) return null;
+    if (t && g.y < c.now.y + c.h * 0.5) {
+      const by = document.querySelector("[data-ring]");
+      if (by) return (last = missedRing(c, by))(dt);
+    }
     t += dt * c.hurry();
     const heading = document.querySelector("[data-ring]");
     const ring = heading?.getBoundingClientRect();
     // The channel between the heading and the ring's right side. He stays up
     // there until the points are a ring to drop into.
     const side = ring ? ring.left + ring.width / 2 + ringRadius(ring) - c.h * 0.42 : g.x;
-    if (g.y < innerHeight - c.h * 0.3 && t > 0.9 && c.to.wants() > 0) {
+    if (g.y < innerHeight && t > 0.9 && c.to.wants() > 0) {
       c.waits = false;
-      last = throughRing(c, heading?.nextElementSibling ?? null, side);
+      last = heading ? throughRing(c, heading, side) : land(c, 0.6);
       return last(dt);
     }
     c.waits = true;
@@ -430,21 +445,62 @@ const skydive = (c: Context): Part => {
 };
 /** As the stage sizes Contact's ring to its heading (stage/scene.ts). */
 const ringRadius = (r: DOMRect) => Math.max(r.width * 0.54, r.height * 1.1);
-const throughRing = (c: Context, words: Element | null, side: number): Part => {
+/** The page has gone by the ring before he was in it: up and away with it. */
+const missedRing = (c: Context, heading: Element): Part => {
+  let was = heading.getBoundingClientRect().top;
+  let v = -500;
+  return (dt) => {
+    if (c.now.y < top(c.h)) {
+      c.missed = true;
+      return null;
+    }
+    const y = heading.getBoundingClientRect().top;
+    v -= 4200 * dt;
+    settleTo(c, dt, B.PULL, 0.2, 0, 0);
+    const next = c.now.y + Math.min(0, y - was) + v * dt;
+    was = y;
+    return put(c, c.now.x, next, { line: { x: c.now.x, y: -40 }, face: "shocked" });
+  };
+};
+const FALL_S = 0.34;
+const ROLL_S = 1;
+/** Down beside the words, onto the ring's inside, and round it head over heels:
+    up the far side a little, back, and onto his feet at the bottom. */
+const throughRing = (c: Context, heading: Element, side: number): Part => {
   const from = { ...c.now };
   let t = 0;
+  let turned = 0;
+  let gone: Part | null = null;
   return (dt) => {
     const g = c.goal();
     if (!g || t >= 1) return null;
-    t = Math.min(1, t + (dt / 0.85) * c.hurry());
-    const close = smooth(0.6, 1, t);
-    settleTo(c, dt, close > 0 ? g.pose : B.FALL, g.yaw, g.roll, g.pitch, 12 + 40 * close);
+    if (gone) return gone(dt);
+    const box = heading.getBoundingClientRect();
+    const ball = c.h * 0.3; // curled up, from his middle out
+    const r = ringRadius(box) - ball;
+    const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    // Round from the bottom, towards his side; where he meets the ring.
+    const meets = Math.asin(clamp((side - middle.x) / r, 0, 0.98));
+    const on = (round: number): Point => ({ x: middle.x + Math.sin(round) * r, y: middle.y + Math.cos(round) * r });
+    t = Math.min(1, t + (dt / (FALL_S + ROLL_S)) * c.hurry());
+    const s = (t * (FALL_S + ROLL_S) - FALL_S) / ROLL_S;
+    // Its foot is up by the menu, or over him already.
+    if (g.y < Math.max(72, s < 0 ? c.now.y : 0)) return (gone = missedRing(c, heading))(dt);
+    if (s < 0) {
+      const k = 1 + s * (ROLL_S / FALL_S);
+      settleTo(c, dt, k < 0.6 ? B.FALL : B.TUCK, -1.4, 0, 0, 16);
+      const at = on(meets);
+      return put(c, lerp(from.x, at.x, smooth(0, 0.7, k)), lerp(from.y, Math.max(from.y, at.y), k ** 1.6), { face: "shocked" });
+    }
+    const left = Math.exp(-2.2 * s) * Math.cos(1.5 * Math.PI * s); // 1 there, 0 at the bottom
+    const at = on(meets * left);
+    const turns = Math.max(1, Math.round((meets * r) / ball / TAU));
+    const up = smooth(0.68, 0.95, s);
+    turned = (g.pitch + TAU * turns) * (1 - left);
+    settleTo(c, dt, up > 0 ? g.pose : B.TUCK, up > 0 ? g.yaw : -1.4, g.roll, 0, up > 0 ? 16 + 40 * up : 18);
+    c.now.pitch = lerp(turned, g.pitch + TAU * turns, up);
     if (t >= 1) Object.assign(c.now, { pose: g.pose, yaw: g.yaw, roll: g.roll, pitch: g.pitch });
-    const y = lerp(from.y, g.y, t ** 1.7);
-    // Straight down beside the words, then along the ring's inside.
-    const clear = Math.min(g.y - 1, (words?.getBoundingClientRect().bottom ?? g.y) + c.h * 0.3);
-    const across = clamp((y - clear) / (g.y - clear));
-    return put(c, lerp(lerp(from.x, side, smooth(0, 0.25, t)), g.x, Math.max(across, smooth(0.9, 1, t))), y);
+    return put(c, lerp(at.x, g.x, up), lerp(at.y, g.y, up), { face: up > 0.5 ? "happy" : "dizzy" });
   };
 };
 

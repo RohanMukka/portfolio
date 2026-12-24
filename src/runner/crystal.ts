@@ -62,7 +62,7 @@ export const spin = { speed: 0 };
 let dip = 0;
 let dipSpeed = 0;
 const FASTEST = 11;
-const SLOWS = 1.5;
+const SLOWS = 2;
 
 /** Something came down on it, or kicked off it (pixels a second, down). */
 export const thump = (speed: number) => {

@@ -29,6 +29,24 @@ const PARTY = ["#5c8dff", "#e0457b", "#ff7a3d", "#ffd257"];
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
+/** Once the page stands still, or `box` is in the window. Making a figure
+    holds the page up for a moment, which shows only while it scrolls. */
+const atRest = (box: HTMLElement) =>
+  new Promise<void>((done) => {
+    let timer = 0;
+    const later = () => {
+      clearTimeout(timer);
+      if (box.getBoundingClientRect().top < innerHeight) return now();
+      timer = window.setTimeout(now, 160);
+    };
+    const now = () => {
+      removeEventListener("scroll", later);
+      done();
+    };
+    addEventListener("scroll", later, { passive: true });
+    later();
+  });
+
 /** What the game panel (Play.tsx) and the scene share. */
 export type Stage = {
   /** The game being played, if any. */
@@ -561,8 +579,9 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         draw();
       }
       // About 1.4 times what the swinging counts as his height.
-      makeCityRunner(tall * 1.4, ratio, theme).then(
+      atRest(box).then(() => (stopped ? null : makeCityRunner(tall * 1.4, ratio, theme))).then(
         (f) => {
+          if (!f) return;
           if (stopped) return f.dispose();
           figure = f;
           onReady();
