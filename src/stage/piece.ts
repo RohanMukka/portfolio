@@ -7,6 +7,8 @@ import type { LabelSet } from "./store";
 export const NODE_COUNT = 7;
 // The Skills stack's layers, top to bottom.
 export const LAYER_COUNT = 4;
+// The Credentials crystal's corners.
+export const CORNER_COUNT = 12;
 
 // Everything a centrepiece needs to draw a frame; scene.ts eases it all.
 export type Frame = {
@@ -35,8 +37,9 @@ export type Frame = {
   /** Drawing-buffer height in device pixels, and tan(fov / 2): for sizing points. */
   viewH: number;
   tanHalf: number;
-  /** Centre and radius (world units, z = 0) of the ring framing Contact's heading. */
-  ring: { x: number; y: number; r: number };
+  /** Centre and radius (world units, z = 0) of the ring framing Contact's
+      heading, and how far it has been turned (radians, clockwise). */
+  ring: { x: number; y: number; r: number; turn: number };
   /** How far the camera has dived into a node as its case study opens (0 → 1). */
   dive: number;
   /** Distance from the camera to what it's looking at: the depth-of-field focus. */
@@ -47,8 +50,12 @@ export type Frame = {
       device coordinates; the first `safeCount` are live. Points behind them fade. */
   safe: { x0: number; y0: number; x1: number; y1: number }[];
   safeCount: number;
-  /** Where the name is pressed down (world units, the hero's own frame): the spot, by how much, and how far points knocked loose have flown (0 → 1). */
-  press: { x: number; y: number; by: number; scatter: number };
+  /** Where the name is pressed down (world units, the hero's own frame): each spot, by how much, and how far points knocked loose have flown (0 → 1). */
+  press: { x: number; y: number; by: number; scatter: number }[];
+  /** How firmly the last of those spots is held against the pointer's pull (0 → 1). */
+  held: number;
+  /** The Credentials crystal, rolled (radians, clockwise), pushed down (world units) and flattened (0 → 1). */
+  ball: { roll: number; dip: number; squash: number };
   /** 0 at a place, rising to 1 halfway between two: how much the camera is travelling. */
   travel: number;
 };
@@ -62,7 +69,7 @@ export interface Piece {
   readonly object: Object3D;
   update(frame: Frame): void;
   setTheme(theme: Theme): void;
-  /** World positions the page labels (Work's nodes, Skills' layers) and how visible each set is. */
+  /** World positions the page labels (Work's nodes, Skills' layers, the crystal's corners) and how visible each set is. */
   labels?(frame: Frame): Labels[];
   /** Work's nodes in the world this frame, for the camera to dive into. */
   nodes?(): Vector3[];

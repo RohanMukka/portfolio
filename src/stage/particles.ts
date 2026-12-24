@@ -18,8 +18,9 @@ import {
 } from "three";
 import type { Theme } from "../lib/theme";
 import { NOISE, PALETTE } from "./glsl";
+import { FOOTHOLDS, RING_GRIP, ringBends } from "./store";
 import { PLACE_COUNT, placePositions, placeRotations, toWorld } from "./world";
-import { LAYER_COUNT, NODE_COUNT, SAFE_ZONES, perChapter, type Frame, type Piece } from "./piece";
+import { CORNER_COUNT, LAYER_COUNT, NODE_COUNT, SAFE_ZONES, perChapter, type Frame, type Piece } from "./piece";
 
 // "Data becomes a system": tens of thousands of points that tell the page's
 // story one shape per chapter.
@@ -48,6 +49,14 @@ const EDGES = [
   [0, 1], [1, 2], [0, 3], [3, 4], [1, 4], [2, 4], [3, 5],
   [5, 6], [3, 6], [4, 6], [0, 5],
 ].map(([a, b]) => new Vector2(a, b));
+
+// The Credentials crystal's corners: an icosahedron.
+const PHI = 1.618034;
+const CORNERS = [
+  [-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
+  [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI],
+  [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1],
+].map(([x, y, z]) => new Vector3(x, y, z));
 
 // How far the Skills stack tips toward the viewer (stack() and its labels).
 const STACK_TILT = 0.42;
@@ -89,11 +98,13 @@ const vertexShader = /* glsl */ `
   uniform mat3 uNetRot;
   uniform vec3 uNetCenter;
   uniform vec3 uRing;
+  uniform float uWheel;
   uniform vec3 uPlaces[${PLACE_COUNT}];
   uniform mat3 uPlaceRots[${PLACE_COUNT}];
   uniform float uChapter;
   uniform float uFocus;
   uniform float uLayers[4];
+  uniform vec3 uBends[4];
   uniform float uPress;
   uniform float uLight;
   uniform vec4 uSafe[SAFE_ZONES];
@@ -103,7 +114,9 @@ const vertexShader = /* glsl */ `
   uniform sampler2D uName;
   uniform float uNameCount;
   uniform vec2 uNameSize;
-  uniform vec4 uNamePress;
+  uniform vec4 uNamePress[${FOOTHOLDS}];
+  uniform float uNameHeld;
+  uniform vec3 uBall;
 
   attribute vec4 aSeed;
   attribute vec4 aSeed2;
@@ -151,10 +164,16 @@ const vertexShader = /* glsl */ `
     // Pressed from above (a landing), the letter there squashes: its top
     // sinks and its foot stays put. Some of the points along the top are
     // knocked loose and drop back in.
-    float under = exp(-pow((at.x - uNamePress.x) * 2.6, 2.0));
-    float top = at.y - uNamePress.y;
-    at.y -= uNamePress.z * under * smoothstep(-1.1, 0.0, top);
-    at += vec2((t.x - 0.5) * 2.2, t.y * 0.55) * uNamePress.w * under * smoothstep(-0.35, 0.0, top) * step(0.55, s.z);
+    vec2 moved = vec2(0.0);
+    for (int k = 0; k < ${FOOTHOLDS}; k++) {
+      vec4 press = uNamePress[k];
+      float across = (at.x - press.x) * 2.6;
+      float under = exp(-across * across);
+      float top = at.y - press.y;
+      moved.y -= press.z * under * smoothstep(-1.1, 0.0, top);
+      moved += vec2((t.x - 0.5) * 2.2, t.y * 0.55) * press.w * under * smoothstep(-0.35, 0.0, top) * step(0.55, s.z);
+    }
+    at += moved;
     float shimmer = pow(0.5 + 0.5 * sin(at.x * 1.7 + at.y * 0.8 - uTime * 1.3), 6.0);
     Shape o;
     // On a phone the letters are a third the size on the page, so the points
@@ -238,7 +257,10 @@ const vertexShader = /* glsl */ `
       float dir = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
       float a = s.y * TAU + uTime * 0.12 * dir;
       float r = 1.9 + (t.x - 0.5) * 0.14;
-      o.pos = vec3(cos(a) * r, (1.5 - k) * 0.95 + (t.y - 0.5) * 0.05, sin(a) * r);
+      // Whoever stands on a ring bends it (ringBends in store.ts).
+      vec3 bend = uBends[int(k)];
+      float dip = bend.y * exp((cos(a - bend.x) - 1.0) * ${RING_GRIP.toFixed(1)});
+      o.pos = vec3(cos(a) * r, (1.5 - k) * 0.95 + (t.y - 0.5) * 0.05 - dip + bend.z, sin(a) * r);
       o.glow = 0.38 + 0.4 * t.z;
       o.hue = k / 3.0 * 0.75 + t.w * 0.15;
       o.size = 0.8;
@@ -262,12 +284,9 @@ const vertexShader = /* glsl */ `
 
   // 4 · creds: a crystal (an icosahedron of light) around a warm
   // core, turning slowly, with glints running along its edges.
-  const float PHI = 1.618034;
-  const vec3 ICO[12] = vec3[12](
-    vec3(-1.0, PHI, 0.0), vec3(1.0, PHI, 0.0), vec3(-1.0, -PHI, 0.0), vec3(1.0, -PHI, 0.0),
-    vec3(0.0, -1.0, PHI), vec3(0.0, 1.0, PHI), vec3(0.0, -1.0, -PHI), vec3(0.0, 1.0, -PHI),
-    vec3(PHI, 0.0, -1.0), vec3(PHI, 0.0, 1.0), vec3(-PHI, 0.0, -1.0), vec3(-PHI, 0.0, 1.0)
-  );
+  // Its corners are also placed on the page's side, in labels() below: keep
+  // the two the same.
+  uniform vec3 uCorners[${CORNER_COUNT}];
   const vec2 ICO_EDGES[30] = vec2[30](
     vec2(0, 11), vec2(11, 5), vec2(5, 0), vec2(5, 1), vec2(1, 0), vec2(1, 7), vec2(7, 0), vec2(7, 10),
     vec2(10, 0), vec2(10, 11), vec2(5, 9), vec2(9, 1), vec2(11, 4), vec2(4, 5), vec2(10, 2), vec2(2, 11),
@@ -278,14 +297,14 @@ const vertexShader = /* glsl */ `
   Shape crystal(vec4 s, vec4 t) {
     Shape o;
     if (s.w < 0.28) {
-      o.pos = ICO[int(floor(s.x * 12.0))] + sphereDir(t.xy) * 0.16 * pow(s.y, 1.6);
+      o.pos = uCorners[int(floor(s.x * 12.0))] + sphereDir(t.xy) * 0.16 * pow(s.y, 1.6);
       o.glow = 0.5 + 0.6 * (1.0 - s.y);
       o.hue = 0.18 + t.z * 0.2;
       o.size = 0.9;
     } else if (s.w < 0.9) {
       vec2 e = ICO_EDGES[int(floor(s.x * 30.0))];
       float glint = pow(0.5 + 0.5 * sin(s.y * 12.0 - uTime * 1.4 + s.z * 6.0), 10.0);
-      o.pos = mix(ICO[int(e.x)], ICO[int(e.y)], s.y) + (t.xyz - 0.5) * 0.03;
+      o.pos = mix(uCorners[int(e.x)], uCorners[int(e.y)], s.y) + (t.xyz - 0.5) * 0.03;
       o.glow = 0.26 + glint * 0.7;
       o.hue = mix(0.12, 0.9, glint);
       o.size = 0.6 + glint * 0.5;
@@ -297,6 +316,10 @@ const vertexShader = /* glsl */ `
     }
     o.pos *= 0.82 + 0.03 * sin(uTime * 0.8);
     o.pos = rotX(rotY(o.pos, uTime * 0.12 + 0.4), 0.35 + sin(uTime * 0.2) * 0.1);
+    // Rolled, flattened and pushed down by whoever is running on it.
+    float c = cos(uBall.x), n = sin(uBall.x);
+    o.pos.xy = vec2(o.pos.x * c + o.pos.y * n, o.pos.y * c - o.pos.x * n) * vec2(1.0 + uBall.z * 0.5, 1.0 - uBall.z);
+    o.pos.y -= uBall.y;
     o.pos += vec3(mix(uHalfW * 0.6, 0.0, uMobile), mix(-0.1, uHalfH * 0.45, uMobile), -0.5);
     return o;
   }
@@ -306,7 +329,7 @@ const vertexShader = /* glsl */ `
     Shape o;
     vec3 anchor = ringAt();
     float R = anchor.z;
-    float a = s.x * TAU + uTime * 0.06;
+    float a = s.x * TAU + uTime * 0.06 - uWheel;
     if (s.w < 0.8) {
       float r = 0.3 * pow(s.y, 1.8);
       float b = s.z * TAU + uTime * 0.4;
@@ -417,6 +440,9 @@ const vertexShader = /* glsl */ `
     vec4 clip = projectionMatrix * mv;
     vec2 d = (clip.xy / clip.w - uPointer) * vec2(uAspect, 1.0);
     float pull = uPointerOn * smoothstep(mix(0.32, 0.5, uPress), 0.0, length(d)) * open * (1.0 - aGhost);
+    // Someone standing on the name holds the letter under them.
+    float under = (pos.x - uNamePress[${FOOTHOLDS - 1}].x) * 1.8;
+    pull *= 1.0 - 0.94 * uNameHeld * exp(-under * under);
     float twist = pull * (0.8 + uPress * 1.6);
     vec2 drawn = mat2(cos(twist), sin(twist), -sin(twist), cos(twist)) * d * (1.0 - pull * mix(0.45, 0.75, uPress));
     mv.xy += (drawn - d) * -mv.z * uTanHalf;
@@ -521,16 +547,21 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uNetRot: { value: new Matrix3() },
     uNetCenter: { value: new Vector3() },
     uRing: { value: new Vector3(0, 0, 3) },
+    uWheel: { value: 0 },
     uPlaces: { value: placePositions },
     uPlaceRots: { value: placeRotations },
     uChapter: { value: 0 },
     uFocus: { value: 10 },
     uLayers: { value: [0, 0, 0, 0] },
+    uBends: { value: ringBends.map(() => new Vector3()) },
     uPress: { value: 0 },
     uName: { value: new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType) as DataTexture },
     uNameCount: { value: 0 },
     uNameSize: { value: new Vector2(1, 1) },
-    uNamePress: { value: new Vector4() },
+    uNamePress: { value: Array.from({ length: FOOTHOLDS }, () => new Vector4()) },
+    uNameHeld: { value: 0 },
+    uBall: { value: new Vector3() },
+    uCorners: { value: CORNERS },
     uColA: { value: new Color() },
     uColB: { value: new Color() },
     uColC: { value: new Color() },
@@ -585,6 +616,8 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
   const nodeWorld = NODES.map(() => new Vector3());
   const layerPoints = Array.from({ length: LAYER_COUNT }, () => new Vector3());
   const stackCenter = new Vector3();
+  const cornerPoints = Array.from({ length: CORNER_COUNT + 1 }, () => new Vector3());
+  const crystalTurn = new Euler();
 
   return {
     object: points,
@@ -602,6 +635,7 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       uniforms.uChapter.value = f.chapter;
       uniforms.uFocus.value = f.focusDist;
       uniforms.uLayers.value = f.layers;
+      ringBends.forEach((b, i) => uniforms.uBends.value[i].set(b.at, b.dip, b.lift));
       uniforms.uPress.value = f.pointer.press;
       uniforms.uIntro.value = f.intro;
       uniforms.uHalfW.value = f.halfW;
@@ -615,6 +649,7 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       uniforms.uNodeFocus.value = f.focus;
       uniforms.uFocusAmt.value = Math.max(...f.focus);
       uniforms.uRing.value.set(f.ring.x, f.ring.y, f.ring.r);
+      uniforms.uWheel.value = f.ring.turn;
       f.safe.forEach((r, i) => uniforms.uSafe.value[i].set(r.x0, r.y0, r.x1, r.y1));
       uniforms.uSafeCount.value = f.safeCount;
       // Diving into a node, the camera flies through it: no dimming then.
@@ -622,7 +657,9 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       // enough to show through the usual fade, so there it goes entirely.
       uniforms.uSafeOn.value = (1 - f.dive) * (1 + 0.136 * f.focus[2]);
       uniforms.uTravel.value = f.travel;
-      uniforms.uNamePress.value.set(f.press.x, f.press.y, f.press.by, f.press.scatter);
+      uniforms.uNameHeld.value = f.held * Math.max(0, 1 - f.chapter * 4);
+      f.press.forEach((p, i) => uniforms.uNamePress.value[i].set(p.x, p.y, p.by, p.scatter));
+      uniforms.uBall.value.set(f.ball.roll, f.ball.dip, f.ball.squash);
       placeNetwork(f);
       uniforms.uNetRot.value.copy(netRot);
       uniforms.uNetCenter.value.copy(netCenter);
@@ -652,11 +689,24 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
         p.set(0, y * Math.cos(STACK_TILT) - 1.9 * Math.sin(STACK_TILT), y * Math.sin(STACK_TILT) + 1.9 * Math.cos(STACK_TILT));
         toWorld(3, p.add(stackCenter.set(f.mobile ? 0 : f.halfW * 0.55, f.mobile ? f.halfH * 0.45 : 0, -1)));
       });
+      // The crystal's corners, and its middle last, placed as crystal() places
+      // them.
+      const scale = 0.82 + 0.03 * Math.sin(f.time * 0.8);
+      crystalTurn.set(0.35 + Math.sin(f.time * 0.2) * 0.1, f.time * 0.12 + 0.4, 0, "XYZ");
+      const c = Math.cos(f.ball.roll);
+      const s = Math.sin(f.ball.roll);
+      cornerPoints.forEach((p, i) => {
+        if (i < CORNER_COUNT) p.copy(CORNERS[i]).multiplyScalar(scale).applyEuler(crystalTurn);
+        else p.set(0, 0, 0);
+        p.set((p.x * c + p.y * s) * (1 + f.ball.squash * 0.5), (p.y * c - p.x * s) * (1 - f.ball.squash) - f.ball.dip, p.z);
+        toWorld(4, p.add(stackCenter.set(f.mobile ? 0 : f.halfW * 0.6, f.mobile ? f.halfH * 0.45 : -0.1, -0.5)));
+      });
       const near = (chapter: number) => Math.max(0, 1 - Math.abs(f.chapter - chapter) * 2.2);
       return [
         // Work's tags step aside while the camera dives into a node.
         { set: "work", points: nodeWorld, visible: near(1) * (1 - f.dive) },
         { set: "skills", points: layerPoints, visible: near(3) },
+        { set: "creds", points: cornerPoints, visible: near(4) },
       ];
     },
     dispose() {

@@ -38,30 +38,78 @@ export const stageState = {
   awake: false,
 };
 
-// Somewhere on the hero's name for a figure to stand (src/runner). The page
-// sets where it is; every frame it draws, the stage says where that spot has
-// got to on screen, since the camera leans with the pointer and flies off as
-// the page scrolls, and presses the letter down under it.
-export const foothold = {
-  on: false,
-  /** Where the spot is with the page at the top, in CSS pixels. */
-  restX: 0,
-  restY: 0,
+// Places on the hero's name for a figure to stand, one to a letter
+// (src/runner). The page sets where they are; every frame it draws, the stage
+// says where each has got to on screen, since the camera leans with the
+// pointer and flies off as the page scrolls, and presses its letter down.
+export const FOOTHOLDS = 7;
+export type Foothold = {
+  /** Where it is with the page at the top, in CSS pixels. */
+  restX: number;
+  restY: number;
   /** How far the letter is pressed down there, in CSS pixels (springs past 0). */
-  press: 0,
-  /** Where it is on screen now, in CSS pixels, letter pressed and all. */
-  x: 0,
-  y: 0,
+  press: number;
   /** How far points knocked loose there have flown (0 → 1). */
-  scatter: 0,
-  /** Hears when it has moved on screen, while the hero is in view. */
+  scatter: number;
+  /** Where it is on screen now, in CSS pixels, letter pressed and all. */
+  x: number;
+  y: number;
+};
+export const footholds = {
+  on: false,
+  spots: Array.from({ length: FOOTHOLDS }, (): Foothold => ({ restX: 0, restY: 0, press: 0, scatter: 0, x: 0, y: 0 })),
+  /** 1 while someone stands on the last one or hangs from it: the letter is
+      held there, so the pointer's pull can't draw it away from under them. */
+  held: 0,
+  /** Hears when they have moved on screen, while the hero is in view. */
   onMove: null as (() => void) | null,
 };
-export const pressFoothold = (pixels: number, scatter: number) => {
-  if (foothold.press === pixels && foothold.scatter === scatter) return;
-  foothold.press = pixels;
-  foothold.scatter = scatter;
+export const pressFoothold = (index: number, pixels: number, scatter: number) => {
+  const spot = footholds.spots[index];
+  if (spot.press === pixels && spot.scatter === scatter) return;
+  spot.press = pixels;
+  spot.scatter = scatter;
   wake("foothold");
+};
+
+// How the Skills stack's rings give under a figure standing on them
+// (src/runner/rings.ts), top to bottom, in the stack's own units: `at` is
+// where around the ring (radians, 90° at the front), `dip` how far it's
+// pressed down there and `lift` how far the whole ring is off its place.
+export const RING_GRIP = 5; // how local the dip is: higher is narrower
+export const ringBends = Array.from({ length: 4 }, () => ({ at: Math.PI / 2, dip: 0, lift: 0 }));
+/** After changing ringBends: draws them, waking the stage only if it sleeps. */
+export const bendRings = () => {
+  if (!stageState.awake) wake("rings");
+};
+
+// Credentials' crystal as a ball for a figure to run on (src/runner). The
+// figure rolls it, leans on it and squashes it; the stage draws it that way
+// and sends back where its corners are (the "creds" labels).
+export const ball = {
+  /** Turned in the plane of the screen, clockwise (radians). */
+  roll: 0,
+  /** Pushed down (CSS pixels) and flattened (0 → 1). */
+  dip: 0,
+  squash: 0,
+  /** The roll and dip its corners were last sent with. */
+  sentRoll: 0,
+  sentDip: 0,
+};
+export const setBall = (roll: number, dip: number, squash: number) => {
+  if (ball.roll === roll && ball.dip === dip && ball.squash === squash) return;
+  ball.roll = roll;
+  ball.dip = dip;
+  ball.squash = squash;
+  wake("ball");
+};
+
+// Contact's ring, turned by whoever runs in it (radians, clockwise on screen).
+export const wheel = { turn: 0 };
+export const turnWheel = (radians: number) => {
+  if (wheel.turn === radians) return;
+  wheel.turn = radians;
+  wake("wheel");
 };
 
 // What the stage measures about itself, for the X-Ray view (src/xray). The
@@ -181,9 +229,10 @@ export const setCovered = (covered: boolean) => {
 };
 
 // Screen positions of points in the scene that the page labels (the Work
-// network's nodes, the Skills stack's layers), sent after every rendered
+// network's nodes, the Skills stack's layers, the Credentials crystal's
+// twelve corners and its middle), sent after every rendered
 // frame. `visible` fades 0 → 1 while the scene shows them.
-export type LabelSet = "work" | "skills";
+export type LabelSet = "work" | "skills" | "creds";
 export type ScreenPoint = { x: number; y: number };
 type LabelListener = (set: LabelSet, points: ScreenPoint[], visible: number) => void;
 const labelListeners = new Set<LabelListener>();

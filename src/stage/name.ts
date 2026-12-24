@@ -74,27 +74,37 @@ export const sampleName = (maxPoints: number, halfH: number): NamePoints | null 
   return { points, count };
 };
 
-// The top of the first k's upright, in CSS pixels with the page at the top:
-// the one flat, tall spot on the name with clear air above it.
-export const nameFoothold = (): { x: number; y: number } | null => {
+// Where a figure can stand on the name, left to right, in CSS pixels with the
+// page at the top: the top of each letter's upright where it has one, or the
+// crown of its curve. The u is left out; it's low, between two tall letters.
+const STANDS: [word: number, letter: number, char: string, upright: boolean][] = [
+  [0, 0, "R", true],
+  [0, 1, "o", false],
+  [0, 2, "h", true],
+  [0, 3, "a", false],
+  [0, 4, "n", false],
+  [1, 0, "M", true],
+  [1, 2, "k", true],
+];
+export const nameFootholds = (): { x: number; y: number }[] | null => {
   const heading = document.querySelector<HTMLElement>("[data-hero-name]");
-  const word = heading?.children[1] as HTMLElement | undefined;
-  const at = word?.textContent?.indexOf("k") ?? -1;
-  if (!heading || !word || at < 0 || heading.offsetWidth < 1) return null;
-  const letter = word.children[at] as HTMLElement | undefined;
   const ctx = document.createElement("canvas").getContext("2d");
-  if (!letter || !ctx) return null;
+  if (!heading || !ctx || heading.offsetWidth < 1) return null;
 
   const style = getComputedStyle(heading);
   const fontSize = parseFloat(style.fontSize);
   const lineHeight = parseFloat(style.lineHeight) || fontSize * 0.8;
   ctx.font = `${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
-  const k = ctx.measureText("k");
-  const l = ctx.measureText("l"); // as wide as the k's upright
-  const origin = pagePosition(letter);
-  const baseline = (lineHeight - (k.fontBoundingBoxAscent + k.fontBoundingBoxDescent)) / 2 + k.fontBoundingBoxAscent;
-  return {
-    x: origin.x - k.actualBoundingBoxLeft + (l.actualBoundingBoxLeft + l.actualBoundingBoxRight) / 2,
-    y: origin.y + baseline - k.actualBoundingBoxAscent,
-  };
+  const l = ctx.measureText("l"); // as wide as an upright
+  const upright = l.actualBoundingBoxLeft + l.actualBoundingBoxRight;
+  const spots = STANDS.map(([w, i, char, stem]) => {
+    const letter = heading.children[w]?.children[i] as HTMLElement | undefined;
+    if (!letter) return null;
+    const ink = ctx.measureText(char);
+    const origin = pagePosition(letter);
+    const baseline = (lineHeight - (ink.fontBoundingBoxAscent + ink.fontBoundingBoxDescent)) / 2 + ink.fontBoundingBoxAscent;
+    const width = stem ? upright : ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight;
+    return { x: origin.x - ink.actualBoundingBoxLeft + width / 2, y: origin.y + baseline - ink.actualBoundingBoxAscent };
+  });
+  return spots.every((spot) => spot !== null) ? spots : null;
 };

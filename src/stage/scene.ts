@@ -25,8 +25,8 @@ import { BACKDROP } from "./glsl";
 import { createParticles } from "./particles";
 import { createLens } from "./post";
 import { sampleName } from "./name";
-import { LAYER_COUNT, NODE_COUNT, SAFE_ZONES, type Frame, type Piece } from "./piece";
-import { emitStageLabels, foothold, onStageWake, stageState, stageStats, settle, TOUR_RUN, type LabelSet, type ScreenPoint } from "./store";
+import { CORNER_COUNT, LAYER_COUNT, NODE_COUNT, SAFE_ZONES, type Frame, type Piece } from "./piece";
+import { ball, emitStageLabels, footholds, onStageWake, stageState, stageStats, settle, TOUR_RUN, type LabelSet, type ScreenPoint, wheel } from "./store";
 import { CHAPTERS, createTimeline, type TimelineReading } from "./timeline";
 import { cameraAt, FLOOR_Y, PLACE_COUNT, placePositions, placeRotations, VIEW_DISTANCE } from "./world";
 
@@ -330,14 +330,16 @@ export const createStage = (
     mobile: opts.mobile,
     viewH: 1,
     tanHalf,
-    ring: { x: 0, y: 0, r: 3 },
+    ring: { x: 0, y: 0, r: 3, turn: 0 },
     dive: 0,
     focusDist: VIEW_DISTANCE,
     layers: [0, 0, 0, 0],
     safe: Array.from({ length: SAFE_ZONES }, () => ({ x0: 0, y0: 0, x1: 0, y1: 0 })),
     safeCount: 0,
     travel: 0,
-    press: { x: 0, y: 0, by: 0, scatter: 0 },
+    press: footholds.spots.map(() => ({ x: 0, y: 0, by: 0, scatter: 0 })),
+    held: 0,
+    ball: { roll: 0, dip: 0, squash: 0 },
   };
   const pointerTarget = { x: 0, y: 0, active: false, down: false };
   let width = 1;
@@ -354,6 +356,7 @@ export const createStage = (
     frame.ring.x = (r.left + r.width / 2 - width / 2) * toWorld;
     frame.ring.y = -(r.top + r.height / 2 - height / 2) * toWorld;
     frame.ring.r = Math.max(r.width * 0.5 * 1.08, r.height * 1.1) * toWorld;
+    frame.ring.turn = wheel.turn;
   };
 
   // Blocks of the page's text (data-stage-safe) that the swarm fades behind:
@@ -379,8 +382,9 @@ export const createStage = (
   const screens: Record<LabelSet, ScreenPoint[]> = {
     work: Array.from({ length: NODE_COUNT }, () => ({ x: 0, y: 0 })),
     skills: Array.from({ length: LAYER_COUNT }, () => ({ x: 0, y: 0 })),
+    creds: Array.from({ length: CORNER_COUNT + 1 }, () => ({ x: 0, y: 0 })),
   };
-  const shown: Record<LabelSet, boolean> = { work: false, skills: false };
+  const shown: Record<LabelSet, boolean> = { work: false, skills: false, creds: false };
 
   // Tags on the scene's labelled points, placed on screen for the page.
   const sendLabels = () => {
@@ -401,19 +405,25 @@ export const createStage = (
     }
   };
 
-  // Where the foothold on the name has got to on screen (store.ts).
-  const placeFoothold = () => {
+  // Where the footholds on the name have got to on screen (store.ts).
+  const placeFootholds = () => {
     const toWorld = (2 * frame.halfH) / height;
-    frame.press.x = (foothold.restX - width / 2) * toWorld;
-    frame.press.y = -(foothold.restY - height / 2) * toWorld;
-    frame.press.by = foothold.on ? foothold.press * toWorld : 0;
-    frame.press.scatter = foothold.on ? foothold.scatter : 0;
-    if (!foothold.on) return;
-    const { x, y } = foothold;
-    project.set(frame.press.x, frame.press.y - frame.press.by, 0).project(camera);
-    foothold.x = (project.x * 0.5 + 0.5) * width;
-    foothold.y = (-project.y * 0.5 + 0.5) * height;
-    if (frame.chapter < 1 && Math.abs(foothold.x - x) + Math.abs(foothold.y - y) > 0.05) foothold.onMove?.();
+    let moved = 0;
+    footholds.spots.forEach((spot, i) => {
+      const press = frame.press[i];
+      press.x = (spot.restX - width / 2) * toWorld;
+      press.y = -(spot.restY - height / 2) * toWorld;
+      press.by = footholds.on ? spot.press * toWorld : 0;
+      press.scatter = footholds.on ? spot.scatter : 0;
+      if (!footholds.on) return;
+      project.set(press.x, press.y - press.by, 0).project(camera);
+      const x = (project.x * 0.5 + 0.5) * width;
+      const y = (-project.y * 0.5 + 0.5) * height;
+      moved = Math.max(moved, Math.abs(spot.x - x) + Math.abs(spot.y - y));
+      spot.x = x;
+      spot.y = y;
+    });
+    if (frame.chapter < 1 && moved > 0.05) footholds.onMove?.();
   };
 
   // The camera flies the path between places (world.ts) as the chapters
@@ -558,6 +568,10 @@ export const createStage = (
     changing ||= Math.abs(diveTo - frame.dive) > 1e-4;
     stageState.chapter = frame.chapter;
 
+    const held = footholds.on ? footholds.held : 0;
+    frame.held += (held - frame.held) * ease(6, dt);
+    changing ||= Math.abs(held - frame.held) > 1e-3;
+
     frame.intro = stageState.openedAt ? Math.min(1, (now - stageState.openedAt) / INTRO_MS) : 0;
     changing ||= frame.intro > 0 && frame.intro < 1;
     if (frame.chapter > 3.5) placeRing();
@@ -571,7 +585,11 @@ export const createStage = (
 
     placeCamera();
     camera.updateMatrixWorld();
-    placeFoothold();
+    placeFootholds();
+    frame.ball.roll = ball.sentRoll = ball.roll;
+    frame.ball.dip = (ball.dip * 2 * frame.halfH) / height;
+    ball.sentDip = ball.dip;
+    frame.ball.squash = ball.squash;
     backdropUniforms.uDrift.value.set(pointer.x * 0.08 * pointer.on, pointer.y * 0.06 * pointer.on);
     dustUniforms.uTime.value = frame.time;
 
