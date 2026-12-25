@@ -5,8 +5,6 @@ import type { LabelSet } from "./store";
 
 // One featured Work project per node in the scene.
 export const NODE_COUNT = 7;
-// The Skills stack's layers, top to bottom.
-export const LAYER_COUNT = 4;
 // The Credentials crystal's corners.
 export const CORNER_COUNT = 12;
 
@@ -69,12 +67,16 @@ export interface Piece {
   readonly object: Object3D;
   update(frame: Frame): void;
   setTheme(theme: Theme): void;
-  /** World positions the page labels (Work's nodes, Skills' layers, the crystal's corners) and how visible each set is. */
+  /** World positions the page labels (Work's nodes, the crystal's corners) and how visible each set is. */
   labels?(frame: Frame): Labels[];
   /** Work's nodes in the world this frame, for the camera to dive into. */
   nodes?(): Vector3[];
   /** The hero name's points (name.ts), or null to let the stream have them all. */
   setName?(name: NamePoints | null): void;
+  /** Compiles what the hero's opening could do without, and brings it in once
+      nothing moves: Direct3D holds everything up for half a second the first
+      time it draws with a program this size, however little it draws. */
+  finish?(compile: (object: Object3D) => Promise<unknown>, still: Promise<void>, draw: (object: Object3D) => void): Promise<void>;
   dispose(): void;
 }
 

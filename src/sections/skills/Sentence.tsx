@@ -63,7 +63,7 @@ const Word = ({ unit, index, total, progress }: { unit: Unit; index: number; tot
 // full colour as `progress` runs 0 → 1; hovering a technology shows its logo.
 // Screen readers get the plain sentence instead of the painted words.
 const Sentence = ({ progress }: { progress: MotionValue<number> }) => (
-  <p data-stage-safe className="font-display font-semibold text-[clamp(1.6rem,min(2.9vw,5.6vh),3.25rem)] leading-[1.18] tracking-[-0.03em] text-primary-text">
+  <p data-stage-safe className="font-display font-semibold text-[clamp(1.6rem,min(3.1vw,6.3vh),3.75rem)] leading-[1.18] tracking-[-0.03em] text-primary-text">
     <span className="sr-only">{PLAIN}</span>
     {UNITS.map((u, i) => (
       <React.Fragment key={i}>
@@ -71,18 +71,6 @@ const Sentence = ({ progress }: { progress: MotionValue<number> }) => (
       </React.Fragment>
     ))}
   </p>
-);
-
-// A compact full list after the sentence, for anyone scanning for a keyword.
-export const SkillGroups = () => (
-  <div className="grid grid-cols-2 md:grid-cols-3 gap-x-10 gap-y-8 border-t border-primary-text/10 pt-10">
-    {skillGroups.map((g) => (
-      <div key={g.category}>
-        <h3 className="hud text-accent mb-3">{g.category}</h3>
-        <p className="text-sm text-primary-secondary leading-relaxed">{g.items.map((i) => i.name).join("\u00a0· ")}</p>
-      </div>
-    ))}
-  </div>
 );
 
 export default Sentence;

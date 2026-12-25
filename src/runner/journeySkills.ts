@@ -14,17 +14,19 @@ import * as B from "./body";
 import type { Point } from "./director";
 import { pun } from "./skillPuns";
 import * as S from "./moves/skills";
+import { gait, lift, stride } from "./run";
 import { hopRing, knockRing, loadRing, ringPoint, type Spot } from "./rings";
 import type { Pose } from "./poses";
 
 const TAU = Math.PI * 2;
 
-/** Where he stands on each ring: left of the front, clear of the tags. */
-export const PERCH = [128, 112, 126, 114];
+/** Where he stands on each ring: left of the front. On the last
+    one he sits with his legs over the edge, so he sits clear of its name. */
+export const PERCH = [128, 112, 126, 138];
 /** How deep a ring gives with him standing on it. */
 const WEIGHT = 0.05;
 
-export type Place = "ledge" | "cloud" | number;
+export type Place = "ledge" | number;
 
 // ---- between the stops ----
 
@@ -51,11 +53,6 @@ const easeOut = (p: number) => (s: number) => 1 - (1 - s) ** p;
 /** The move between two of Skills' own stops, as it starts. */
 export const skillsWay = (from: Place, to: Place): Way => {
   if (to === "ledge") return { seconds: 0.8, x: both, y: easeIn(1.5), bow: { x: 0.1, y: -0.4 }, pose: (s) => (s < 0.8 ? B.TUCK : B.FALL), yaw: 0.5 };
-  // Head first into the dots.
-  if (to === "cloud") {
-    if (from !== "ledge") knockRing(from as number, PERCH[from as number], 5);
-    return { seconds: 0.85, x: both, y: both, bow: { x: 0, y: -0.75 }, pose: (s) => (s < 0.18 ? B.CROUCH : S.DIVE), yaw: 1.45, pitch: 1.5 };
-  }
   if (typeof from !== "number") return { seconds: 0.6, x: both, y: easeIn(1.8), bow: { x: 0, y: -0.15 }, pose: () => S.FLAIL, yaw: 0.4 };
   // Up a ring: hauled up on a line from its far side.
   if (to < from) {
@@ -76,21 +73,18 @@ export const skillsWay = (from: Place, to: Place): Way => {
 // ---- where he is ----
 
 type Body = ReturnType<typeof B.reach>;
-/** The hips for a bit at a place, and how much smaller he is for being round
-    the back of a ring. `h` is his height at the front; `seat` 0 → 1 how far
-    he has sat down; `rule` the section's hairline. */
+/** The hips for a bit at a place, how much smaller he is for being round the
+    back of a floor, and whether what stands on it is in front of him. `h` is
+    his height at the front; `seat` 0 → 1 how far he has sat down; `rule` the
+    section's hairline. */
 export const skillsRest = (at: Place, b: Partial<Bit>, body: Body, h: number, seat: number, rule: number) => {
   const up = (b.up ?? 0) * h;
-  if (at === "cloud") {
-    const p = ringPoint({ layer: 0, deg: 180, to: 0, across: 0.36 });
-    return { x: p.x + (b.over ?? 0) * h, y: innerHeight * 0.36 - up, size: 1 };
-  }
-  if (at === "ledge") return { x: ledgeX() + (b.over ?? 0) * h, y: rule + body.sole * h - up, size: 1 };
+  if (at === "ledge") return { x: ledgeX() + (b.over ?? 0) * h, y: rule + body.sole * h - up, size: 1, back: false };
   const spot: Spot = { layer: at, deg: PERCH[at], ...b.spot };
   const p = ringPoint(spot);
   const size = p.px / ringPoint({ layer: at, deg: PERCH[at] }).px;
   const foot = body.sole * (1 - seat) - 0.05 * seat;
-  return { x: p.x + (b.over ?? 0) * h, y: p.y + (foot * h - up) * size, size };
+  return { x: p.x + (b.over ?? 0) * h, y: p.y + (foot * h - up) * size, size, back: p.back };
 };
 export const ledgeX = () => ringPoint({ layer: 0, deg: 118 }).x;
 
@@ -101,55 +95,13 @@ const passed = (t: number, dt: number, when: number) => t >= when && t - dt < wh
 /** A leap's height, `s` 0 → 1 through the air. */
 const arc = (s: number) => 4 * s * (1 - s);
 
-/** Down from the leap, a look at the drop, and a stretch before the dive. */
+/** Down from the leap, a look at the drop, and a stretch before the drop. */
 const ledge = (t: number): Bit => {
   if (t < 0.3) return { pose: B.CROUCH, yaw: 0.9 };
   if (t < 1.2) return { pose: B.PROUD, yaw: 0.2, face: "happy" };
   if (t > 2.6) return { pose: B.STAND, yaw: 0.6, face: "calm" };
   const w = Math.sin(t * 13) * smooth(1.2, 1.5, t) * (1 - smooth(2, 2.4, t));
   return { pose: add(S.READY, { chest: [0.3 * w, 0.95, 0.12] }), yaw: 0.9, face: "effort", busy: true };
-};
-
-/** Front crawl through the loose dots, a flip turn, and then he just lies on
-    them, hands behind his head, until something is built. */
-const cloud = (t: number): Bit => {
-  const swim = 1 - smooth(1.55, 1.75, t);
-  if (swim > 0.02) {
-    const a = t * 11;
-    const arm = (o: number, side: number): Pose["uarmL"] => [side * 0.28, Math.cos(a + o), Math.sin(a + o)];
-    const kick = Math.sin(t * 26) * 0.28;
-    return {
-      pose: add(S.DIVE, {
-        uarmL: arm(0, 1),
-        farmL: arm(0.35, 1),
-        handL: arm(0.35, 1),
-        uarmR: arm(Math.PI, -1),
-        farmR: arm(Math.PI + 0.35, -1),
-        handR: arm(Math.PI + 0.35, -1),
-        head: [0.45 * Math.sin(a), 0.85, -0.35],
-        thighL: [0.08, -1, kick],
-        shinL: [0.04, -1, kick - 0.2],
-        thighR: [-0.08, -1, -kick],
-        shinR: [-0.04, -1, -kick - 0.2],
-      }),
-      yaw: Math.PI / 2,
-      pitch: 1.42,
-      over: 1.05 * smooth(0, 1.7, t),
-      up: 0.05 * Math.sin(t * 11),
-      face: "effort",
-      busy: true,
-    };
-  }
-  const bob = Math.sin((t - 1.7) * 3.4) * (1 - smooth(2.6, 3.4, t));
-  return {
-    pose: S.SUNBATHE,
-    yaw: Math.PI / 2,
-    pitch: 1.42 + smooth(1.6, 2.1, t) * (Math.PI + 0.1),
-    over: 1.05 - 0.75 * smooth(1.7, 3.3, t),
-    up: 0.05 * bob,
-    face: "happy",
-    busy: t < 3.4,
-  };
 };
 
 // Contact, and flight, by turns: when he leaves the ring, for how long and
@@ -184,6 +136,8 @@ const trampoline = (t: number, dt: number): Bit => {
   return { pose: t < 3 ? S.TADA : B.PROUD, yaw: 0.25, face: "happy", busy: t < 3.2 };
 };
 
+/** Round the ring as fast as he goes. */
+const LAPPING = gait(5);
 const GO = 0.42;
 const LAP = 1.7;
 const BACK = 2.3;
@@ -211,7 +165,7 @@ const lap = (t: number, dt: number): Bit => {
     }
     const deg = tight() && t > GO ? NEAR + ((FAR - NEAR) * (t - GO - 0.5)) / (LAP - GO - 0.5) : home + (FAR - home) * (s < 0.2 ? (s * s) / 0.36 : (s - 0.1) / 0.9);
     loadRing(1, deg, 0.09);
-    return { pose: S.sprint(t * 30), yaw: -deg * (Math.PI / 180), spot: { deg }, up: 0.03 * Math.abs(Math.sin(t * 30)), face: "effort", busy: true };
+    return { pose: stride(t * LAPPING.rate, LAPPING), running: smooth(0.12, 0.3, t), yaw: -deg * (Math.PI / 180), spot: { deg }, up: lift(t * LAPPING.rate, LAPPING), face: "effort", busy: true };
   }
   if (t < BACK) {
     // Tags in the way: straight across the middle.
@@ -284,10 +238,10 @@ const STUNTS = [trampoline, lap, atlas, cannonball];
 
 /** What he does at a stop, `t` seconds after getting there. */
 export const skillsBit = (at: Place, t: number, dt: number): Bit => {
-  const acted = at === "cloud" ? null : pun(dt, typeof at === "number" ? { layer: at, deg: PERCH[at] } : null);
+  const acted = pun(dt, typeof at === "number" ? { layer: at, deg: PERCH[at] } : null);
   if (acted) {
     if (typeof at === "number") loadRing(at, PERCH[at], WEIGHT * (Math.abs(acted.up ?? 0) < 0.05 ? 1 : 0));
     return acted;
   }
-  return at === "ledge" ? ledge(t) : at === "cloud" ? cloud(t) : STUNTS[at](t, dt);
+  return at === "ledge" ? ledge(t) : STUNTS[at](t, dt);
 };

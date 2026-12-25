@@ -8,7 +8,8 @@
 
 const SAMPLE_WIDTH = 720; // canvas pixels across the whole name
 
-export type NamePoints = { points: Float32Array; count: number };
+/** `seam` is the height of the name's middle, where the loading line is. */
+export type NamePoints = { points: Float32Array; count: number; seam: number };
 
 // Where an element sits on the page, before any transforms.
 const pagePosition = (el: HTMLElement) => {
@@ -71,7 +72,7 @@ export const sampleName = (maxPoints: number, halfH: number): NamePoints | null 
     points[i * 2] = (px - window.innerWidth / 2) * toWorld;
     points[i * 2 + 1] = -(py - window.innerHeight / 2) * toWorld;
   }
-  return { points, count };
+  return { points, count, seam: -(origin.y + heading.offsetHeight / 2 - window.innerHeight / 2) * toWorld };
 };
 
 // Where a figure can stand on the name, left to right, in CSS pixels with the

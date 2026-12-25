@@ -16,6 +16,7 @@ import {
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
+  type Object3D,
 } from "three";
 import type { Theme } from "../lib/theme";
 import { LG } from "../lib/breakpoints";
@@ -25,7 +26,7 @@ import { BACKDROP } from "./glsl";
 import { createParticles } from "./particles";
 import { createLens } from "./post";
 import { sampleName } from "./name";
-import { CORNER_COUNT, LAYER_COUNT, NODE_COUNT, SAFE_ZONES, type Frame, type Piece } from "./piece";
+import { CORNER_COUNT, NODE_COUNT, SAFE_ZONES, type Frame, type Piece } from "./piece";
 import { ball, emitStageLabels, footholds, onStageWake, stageState, stageStats, settle, TOUR_RUN, type LabelSet, type ScreenPoint, wheel } from "./store";
 import { CHAPTERS, createTimeline, type TimelineReading } from "./timeline";
 import { cameraAt, FLOOR_Y, PLACE_COUNT, placePositions, placeRotations, VIEW_DISTANCE } from "./world";
@@ -366,7 +367,10 @@ export const createStage = (
     let n = 0;
     for (const el of document.querySelectorAll<HTMLElement>("[data-stage-safe]")) {
       if (n === SAFE_ZONES) break;
-      if (el.closest("[inert]") || parseFloat(el.style.opacity || "1") < 0.3) continue;
+      // One of the pinned projects counts while it's on show, though its
+      // links don't work until it's in place (Leads.tsx).
+      const shown = el.closest("article")?.style.visibility;
+      if (shown === "hidden" || (!shown && el.closest("[inert]")) || parseFloat(el.style.opacity || "1") < 0.3) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 1 || r.bottom < 0 || r.top > height || r.right < 0 || r.left > width) continue;
       const zone = frame.safe[n++];
@@ -381,10 +385,9 @@ export const createStage = (
   const project = new Vector3();
   const screens: Record<LabelSet, ScreenPoint[]> = {
     work: Array.from({ length: NODE_COUNT }, () => ({ x: 0, y: 0 })),
-    skills: Array.from({ length: LAYER_COUNT }, () => ({ x: 0, y: 0 })),
     creds: Array.from({ length: CORNER_COUNT + 1 }, () => ({ x: 0, y: 0 })),
   };
-  const shown: Record<LabelSet, boolean> = { work: false, skills: false, creds: false };
+  const shown: Record<LabelSet, boolean> = { work: false, creds: false };
 
   // Tags on the scene's labelled points, placed on screen for the page.
   const sendLabels = () => {
@@ -505,6 +508,16 @@ export const createStage = (
   const firstFrame = new Promise<void>((resolve) => {
     markDrawn = resolve;
   });
+  // The name has all but formed and nothing else has started. Scrolling on
+  // before that, it's the first rest between two turns of the wheel, or when
+  // the next section's shape is due.
+  const REST_MS = 200;
+  let restFrom = 0;
+  let restAt = -1;
+  let markStill = () => {};
+  const still = new Promise<void>((resolve) => {
+    markStill = resolve;
+  });
 
   // One frame (see clock.ts): eases everything toward where the page and the
   // pointer say it should be, draws, and reports whether anything is still
@@ -575,10 +588,12 @@ export const createStage = (
     frame.intro = stageState.openedAt ? Math.min(1, (now - stageState.openedAt) / INTRO_MS) : 0;
     changing ||= frame.intro > 0 && frame.intro < 1;
     if (frame.chapter > 3.5) placeRing();
-    // Each Skills layer locks into place as its stretch of the scene scrolls by.
+    // Each Skills layer locks into place as its stretch of the scene scrolls
+    // by, or goes into the tower's floor just before the floor is there.
+    const early = stageState.tower ? 0.05 : 0;
     frame.layers.forEach((_, k) => {
       const at = stageState.layerAt[k];
-      frame.layers[k] = stageState.layers[k] = smooth(at - 0.05, at + 0.04, frame.progress[3]);
+      frame.layers[k] = smooth(at - early - 0.05, at - early + 0.04, frame.progress[3]);
     });
     frame.travel = Math.sin(Math.PI * (frame.chapter % 1));
     placeSafeZones();
@@ -605,6 +620,9 @@ export const createStage = (
     stageStats.cpuMs[stageStats.frames % stageStats.cpuMs.length] = performance.now() - cpuStart;
     stageStats.frames++;
     markDrawn();
+    stageState.drawnAt ||= now;
+    if (frame.chapter !== restAt) [restAt, restFrom] = [frame.chapter, now];
+    if (frame.chapter < 0.01 ? frame.intro > 0.92 : now - restFrom > REST_MS || frame.chapter > 0.85) markStill();
     handOffName();
     sendLabels();
     adapt(dt);
@@ -690,20 +708,32 @@ export const createStage = (
 
   applyTheme(opts.theme);
 
-  // Compile the scene's and the lens's shaders before the first frame, in
+  // Compile the opening's and the lens's shaders before the first frame, in
   // parallel where the browser allows it. Linked on first render instead,
   // the particles' program held the main thread for over a second. The lens
   // draws the scene into a buffer, and programs differ by target, so the
   // scene compiles against one.
   const buffer = new WebGLRenderTarget(1, 1);
-  renderer.setRenderTarget(buffer);
-  const sceneCompiled = renderer.compileAsync(scene, camera);
-  renderer.setRenderTarget(null);
-  const compiled = Promise.all([sceneCompiled, lens.compile()])
-    .catch(() => undefined)
+  const compile = (object: Object3D) => {
+    renderer.setRenderTarget(buffer);
+    const done = renderer.compileAsync(object, camera, scene);
+    renderer.setRenderTarget(null);
+    return done.catch(() => undefined);
+  };
+  const compiled = Promise.all([compile(scene), lens.compile().catch(() => undefined)]).then(() => markReady());
+  // The rest of the particles' shapes, while the hero opens.
+  firstFrame
+    .then(() =>
+      piece.finish?.(compile, still, (object) => {
+        renderer.setRenderTarget(buffer);
+        renderer.render(object, camera);
+        renderer.setRenderTarget(null);
+      }),
+    )
     .then(() => {
       buffer.dispose();
-      markReady();
+      stageState.whole = true;
+      wake("shapes");
     });
 
   return {

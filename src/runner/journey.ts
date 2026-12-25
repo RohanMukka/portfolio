@@ -6,8 +6,7 @@ import { runnerHeight, wakeRunner, type Drawn, type Point, type Scene } from "./
 import { aboutBit, aboutExtra } from "./journeyAbout";
 import { ledgeX, PERCH, skillsBit, skillsRest, skillsWay, type Place, type Way } from "./journeySkills";
 import type { Pose, Vec3 } from "./poses";
-import { followRings, releaseRings, restRings, ringPoint, RINGS, swayRings } from "./rings";
-import { DIVE } from "./moves/skills";
+import { releaseRings, restRings, ringPoint, RINGS, swayRings } from "./rings";
 import { world } from "./world";
 import { fidget, lookingAt, poked, stopPun, watchWords } from "./skillPuns";
 
@@ -26,16 +25,15 @@ import { fidget, lookingAt, poked, stopPun, watchWords } from "./skillPuns";
 const BELOW = 0;
 const STEP = 1; // … STEP + 4, About's steps
 const LEDGE = 6;
-const CLOUD = 7;
-const RING = 8; // … RING + 3, the stack's layers
-const ABOVE = 12;
+const RING = 7; // … RING + 3, the stack's layers
+const ABOVE = 11;
 const STEPS = 5;
 
 const inAbout = (stop: number) => stop >= STEP && stop < LEDGE;
 const inRings = (stop: number) => stop >= RING && stop < ABOVE;
 const inSkills = (stop: number) => stop >= LEDGE && stop < ABOVE;
 /** A stop in Skills as journeySkills.ts knows it. */
-const place = (stop: number): Place => (stop === LEDGE ? "ledge" : stop === CLOUD ? "cloud" : stop - RING);
+const place = (stop: number): Place => (stop === LEDGE ? "ledge" : stop - RING);
 
 const TAU = Math.PI * 2;
 
@@ -97,7 +95,7 @@ const wanted = (): number => {
   if (page.skillsRule - y > NAV + tall() * 1.3) return LEDGE;
   const read = (y - page.sentence) / Math.max(1, page.sentenceLength - vh);
   const built = stageState.layerAt.filter((at) => read > at).length;
-  return built ? RING + built - 1 : CLOUD;
+  return RING + Math.max(1, built) - 1;
 };
 
 // ---- the bits ----
@@ -127,7 +125,6 @@ const way = (from: number, to: number): Way => {
     return { seconds: 0.7, x: both, y: easeIn(1.8), pose: () => B.PULL, yaw: 0.3, line: () => ({ x, y: -40 }) };
   }
   if (from === ABOVE) {
-    if (to === CLOUD) return { seconds: 0.8, x: both, y: easeIn(1.4), pose: () => DIVE, yaw: 1.45, pitch: 1.5 };
     if (inAbout(to)) return { seconds: 0.85, x: both, y: easeIn(1.5), pose: (s) => (s < 0.7 ? B.TUCK : B.FALL), yaw: 0.3, flips: 1 };
     return { seconds: 0.9, x: both, y: easeOut(2), bow: { x: -0.1, y: 0 }, pose: (s) => (s < 0.8 ? B.HANG : B.CROUCH), yaw: 0.3, line: () => ({ x: hips.x, y: -40 }) };
   }
@@ -149,8 +146,7 @@ const next = (from: number, goal: number) => {
   if (from === BELOW || from === ABOVE || goal === BELOW || goal === ABOVE) return goal;
   if (inAbout(from) && (inAbout(goal) || goal === LEDGE)) return goal;
   if (inRings(from) && inRings(goal)) return goal;
-  if (from === LEDGE && (inAbout(goal) || goal === CLOUD || goal === RING)) return goal;
-  if ((from === CLOUD && (goal === LEDGE || goal === RING)) || (from === RING && goal === CLOUD)) return goal;
+  if (from === LEDGE && (inAbout(goal) || goal === RING)) return goal;
   // By the nearer edge.
   return from >= RING + 2 ? BELOW : ABOVE;
 };
@@ -170,6 +166,8 @@ let seat = 0;
 /** His size now, against Skills': smaller round the back of a ring, larger on
     the world. */
 let size = 1;
+/** Round the back of a floor, with the things on it in front of him. */
+let under = false;
 let rope = 0;
 /** What he does when clicked, or left alone for long. */
 let extra: { what: "poke" | "bored"; t: number } | null = null;
@@ -195,12 +193,14 @@ const follow = (to: Pose, k: number) => {
       return a[i] + d * k;
     }) as Vec3;
   }
+  pose.twist = B.twisting(pose, to, k);
   return left;
 };
 
 /** Where the hips belong at a stop, for the body as it is now. */
 const restAt = (at: number, b: Partial<Bit>, body: ReturnType<typeof B.reach>): Point => {
   const h = tall();
+  under = false;
   if (at === BELOW) return { x: hips.x || innerWidth / 2, y: innerHeight + h };
   if (at === ABOVE) return { x: hips.x, y: -h * 1.4 };
   if (inAbout(at)) {
@@ -211,6 +211,7 @@ const restAt = (at: number, b: Partial<Bit>, body: ReturnType<typeof B.reach>): 
   }
   const rest = skillsRest(place(at), b, body, h, seat, page!.skillsRule - window.scrollY);
   size = rest.size;
+  under = rest.back;
   return rest;
 };
 
@@ -265,6 +266,7 @@ const draw = (settled: boolean, b?: Bit): Drawn => {
     squash: b?.squash,
     lines: twang ? twanged(h) : b?.lines,
     behind: b?.behind,
+    under,
     settled,
   };
 };
@@ -344,7 +346,7 @@ const update = (dt: number): Drawn => {
     if (!more) extra = null;
     const b = (doing = more ?? bit(stop, since, dt));
     const roll = b.roll ?? 0;
-    left = Math.max(follow(b.pose, k(14)), Math.abs(short(b.yaw - yaw)), Math.abs(roll - lean));
+    left = Math.max(follow(b.pose, k(14 + 46 * (b.running ?? 0))), Math.abs(short(b.yaw - yaw)), Math.abs(roll - lean));
     yaw += short(b.yaw - yaw) * k(inSkills(stop) ? 16 : 9);
     const turned = b.pitch ?? 0;
     pitch += short(turned - pitch) * k(26);
@@ -377,7 +379,6 @@ const start = () => {
     page = measure();
     wakeRunner();
   }).observe(document.body);
-  followRings();
   watchWords();
 };
 

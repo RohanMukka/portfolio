@@ -7,7 +7,11 @@ import * as B from "./body";
 import { wakeRunner } from "./director";
 import { knockRing, type Spot } from "./rings";
 import * as S from "./moves/skills";
+import { gait, lift, stride } from "./run";
 import type { Vec3 } from "./poses";
+
+/** Flat out, for FastAPI. */
+const DASH = gait(7);
 
 type Act = { seconds: number; /** `home`: how far round his ring he stands. */
   at: (t: number, hit: (when: number, speed: number) => void, home: number) => Bit };
@@ -116,10 +120,10 @@ export const ACTS: Record<string, Act> = {
     at: (t, hit, home) => {
       hit(0.3, 4);
       hit(1.35, 9);
-      if (t < 0.3) return { pose: add(S.sprint(t * 40), S.back(0.75, 0.65)), yaw: -home * (Math.PI / 180), face: "effort" };
+      if (t < 0.3) return { pose: add(stride(t * DASH.rate, DASH), S.back(0.75, 0.65)), yaw: -home * (Math.PI / 180), face: "effort" };
       if (t < 1.35) {
         const deg = home + 720 * ((t - 0.3) / 1.05);
-        return { pose: S.sprint(t * 46), yaw: -deg * (Math.PI / 180), spot: { deg }, up: 0.03 * Math.abs(Math.sin(t * 46)), face: "effort" };
+        return { pose: stride(t * DASH.rate, DASH), running: smooth(0, 0.2, t), yaw: -deg * (Math.PI / 180), spot: { deg }, up: lift(t * DASH.rate, DASH), face: "effort" };
       }
       // The brakes.
       const skid = 1 - smooth(1.35, 1.75, t);

@@ -18,9 +18,10 @@ import {
 } from "three";
 import type { Theme } from "../lib/theme";
 import { NOISE, PALETTE } from "./glsl";
-import { FOOTHOLDS, RING_GRIP, ringBends } from "./store";
+import { FOOTHOLDS, stageState } from "./store";
 import { PLACE_COUNT, placePositions, placeRotations, toWorld } from "./world";
-import { CORNER_COUNT, LAYER_COUNT, NODE_COUNT, SAFE_ZONES, perChapter, type Frame, type Piece } from "./piece";
+import { FAR, RADIUS, SPACING, TILT } from "../sections/skills/place";
+import { CORNER_COUNT, NODE_COUNT, SAFE_ZONES, perChapter, type Frame, type Piece } from "./piece";
 
 // "Data becomes a system": tens of thousands of points that tell the page's
 // story one shape per chapter.
@@ -58,8 +59,15 @@ const CORNERS = [
   [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1],
 ].map(([x, y, z]) => new Vector3(x, y, z));
 
-// How far the Skills stack tips toward the viewer (stack() and its labels).
+// How far the Skills stack tips toward the viewer.
 const STACK_TILT = 0.42;
+
+// The crystal's edges: pairs of its corners.
+const CORNER_EDGES = [
+  [0, 11], [11, 5], [5, 0], [5, 1], [1, 0], [1, 7], [7, 0], [7, 10], [10, 0], [10, 11],
+  [5, 9], [9, 1], [11, 4], [4, 5], [10, 2], [2, 11], [7, 6], [6, 10], [1, 8], [8, 7],
+  [3, 9], [9, 4], [4, 3], [4, 2], [2, 3], [2, 6], [6, 3], [6, 8], [8, 3], [8, 9],
+].map(([a, b]) => new Vector2(a, b));
 
 const PALETTES = {
   dark: { a: "#3b6cff", b: "#e0457b", c: "#ff7a3d", light: 0 },
@@ -104,7 +112,8 @@ const vertexShader = /* glsl */ `
   uniform float uChapter;
   uniform float uFocus;
   uniform float uLayers[4];
-  uniform vec3 uBends[4];
+  uniform float uTower;
+  uniform vec3 uTowerAt;
   uniform float uPress;
   uniform float uLight;
   uniform vec4 uSafe[SAFE_ZONES];
@@ -129,6 +138,9 @@ const vertexShader = /* glsl */ `
   vec3 ringAt() {
     return gGhost ? vec3(0.0, 0.0, 3.2) : uRing;
   }
+
+  uniform float uSeam;
+  uniform float uAhead;
 
   varying vec3 vColor;
   varying float vAlpha;
@@ -185,6 +197,12 @@ const vertexShader = /* glsl */ `
     // like the page's royal-blue type.
     o.hue = clamp(at.x / (uHalfW * 1.8) + 0.5, 0.0, 1.0) * mix(1.0, 0.3, uLight);
     o.size = (0.95 + shimmer * 0.3) * mix(1.0, 0.7, uMobile);
+    // Big screens: every letter reads at rest. On the dark page blue is the
+    // dimmest of the three colours, so its end is lifted; on paper, where
+    // only the shimmer was dark enough, the points are fuller.
+    float wide = 1.0 - uMobile;
+    o.glow *= 1.0 + wide * mix(0.9 * (1.0 - smoothstep(0.0, 0.45, o.hue)), 0.5, uLight);
+    o.size *= 1.0 + wide * mix(0.08, 0.2, uLight);
     return o;
   }
 
@@ -212,6 +230,7 @@ const vertexShader = /* glsl */ `
     return o;
   }
 
+#ifndef OPENING
   // 1 · work: nodes and the edges between them, data flowing both ways.
   Shape network(vec4 s, vec4 t) {
     Shape o;
@@ -246,25 +265,37 @@ const vertexShader = /* glsl */ `
   // 3 · skills: four layers turning in opposite directions, with buses
   // carrying data up between them. Each layer starts as a loose cloud and
   // locks into its ring as the Skills sentence reaches its tools (uLayers);
-  // the buses run once the whole stack stands.
+  // the buses run once the whole stack stands. Where Skills has its tower
+  // (uTower), a layer's points wait as the outline of the floor to come, on
+  // the very spot in the window (place.ts has the same sums), and are gone
+  // once the floor is there.
+  vec3 floorPlan(float k, float a, vec4 t) {
+    vec3 q = vec3(cos(a), 0.0, sin(a)) * (${(RADIUS + 0.06).toFixed(2)} + (t.x - 0.5) * 0.07);
+    q.y = (1.5 - k) * ${SPACING.toFixed(2)} + (t.y - 0.5) * 0.04;
+    float lift = q.y * ${Math.cos(TILT).toFixed(5)} - q.z * ${Math.sin(TILT).toFixed(5)};
+    float near = q.y * ${Math.sin(TILT).toFixed(5)} + q.z * ${Math.cos(TILT).toFixed(5)};
+    float unit = uTowerAt.z * ${FAR.toFixed(1)} / (${FAR.toFixed(1)} - near);
+    vec3 seen = vec3(uTowerAt.xy + vec2(q.x, lift) * unit, -1.0) * uFocus;
+    vec3 world = transpose(mat3(viewMatrix)) * (seen - viewMatrix[3].xyz);
+    return transpose(uPlaceRots[3]) * (world - uPlaces[3]);
+  }
   Shape stack(vec4 s, vec4 t) {
     Shape o;
     float k = floor(s.x * 4.0);
     vec3 loose = sphereDir(t.xy) * (1.4 + 1.6 * t.z) + vec3(0.0, (1.5 - k) * 0.4, 0.0);
     loose += snoise3(loose * 0.4 + uTime * 0.08) * 0.35;
     float built;
+    vec3 plan = loose;
     if (s.w < 0.85) {
       float dir = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
       float a = s.y * TAU + uTime * 0.12 * dir;
       float r = 1.9 + (t.x - 0.5) * 0.14;
-      // Whoever stands on a ring bends it (ringBends in store.ts).
-      vec3 bend = uBends[int(k)];
-      float dip = bend.y * exp((cos(a - bend.x) - 1.0) * ${RING_GRIP.toFixed(1)});
-      o.pos = vec3(cos(a) * r, (1.5 - k) * 0.95 + (t.y - 0.5) * 0.05 - dip + bend.z, sin(a) * r);
+      o.pos = vec3(cos(a) * r, (1.5 - k) * 0.95 + (t.y - 0.5) * 0.05, sin(a) * r);
       o.glow = 0.38 + 0.4 * t.z;
       o.hue = k / 3.0 * 0.75 + t.w * 0.15;
       o.size = 0.8;
       built = uLayers[int(k)];
+      if (uTower > 0.5) plan = floorPlan(k, a, t);
     } else {
       float a = floor(s.y * 6.0) / 6.0 * TAU + uTime * 0.05;
       o.pos = vec3(cos(a) * 1.9, (fract(s.z + uTime * 0.08) - 0.5) * 2.85, sin(a) * 1.9);
@@ -279,6 +310,10 @@ const vertexShader = /* glsl */ `
     o.glow *= mix(0.4, 1.0, built);
     o.pos = rotX(o.pos, ${STACK_TILT.toFixed(2)});
     o.pos += vec3(mix(uHalfW * 0.55, 0.0, uMobile), mix(0.0, uHalfH * 0.45, uMobile), -1.0);
+    if (uTower > 0.5) {
+      o.pos = plan;
+      o.glow = s.w < 0.85 && !gGhost ? (0.2 + 0.25 * t.z) * (1.0 - built) : 0.0;
+    }
     return o;
   }
 
@@ -287,12 +322,7 @@ const vertexShader = /* glsl */ `
   // Its corners are also placed on the page's side, in labels() below: keep
   // the two the same.
   uniform vec3 uCorners[${CORNER_COUNT}];
-  const vec2 ICO_EDGES[30] = vec2[30](
-    vec2(0, 11), vec2(11, 5), vec2(5, 0), vec2(5, 1), vec2(1, 0), vec2(1, 7), vec2(7, 0), vec2(7, 10),
-    vec2(10, 0), vec2(10, 11), vec2(5, 9), vec2(9, 1), vec2(11, 4), vec2(4, 5), vec2(10, 2), vec2(2, 11),
-    vec2(7, 6), vec2(6, 10), vec2(1, 8), vec2(8, 7), vec2(3, 9), vec2(9, 4), vec2(4, 3), vec2(4, 2),
-    vec2(2, 3), vec2(2, 6), vec2(6, 3), vec2(6, 8), vec2(8, 3), vec2(8, 9)
-  );
+  uniform vec2 uCornerEdges[30];
 
   Shape crystal(vec4 s, vec4 t) {
     Shape o;
@@ -302,7 +332,7 @@ const vertexShader = /* glsl */ `
       o.hue = 0.18 + t.z * 0.2;
       o.size = 0.9;
     } else if (s.w < 0.9) {
-      vec2 e = ICO_EDGES[int(floor(s.x * 30.0))];
+      vec2 e = uCornerEdges[int(floor(s.x * 30.0))];
       float glint = pow(0.5 + 0.5 * sin(s.y * 12.0 - uTime * 1.4 + s.z * 6.0), 10.0);
       o.pos = mix(uCorners[int(e.x)], uCorners[int(e.y)], s.y) + (t.xyz - 0.5) * 0.03;
       o.glow = 0.26 + glint * 0.7;
@@ -370,7 +400,13 @@ const vertexShader = /* glsl */ `
     return o;
   }
 
+#endif
+
   Shape formation(float k, vec4 s, vec4 t) {
+#ifdef OPENING
+    if (uNameCount > 0.5 && s.w < 0.6) return nameShape(s, t);
+    return stream(s, t);
+#else
     if (k < 0.5) {
       if (uNameCount > 0.5 && s.w < 0.6) return nameShape(s, t);
       return stream(s, t);
@@ -380,6 +416,7 @@ const vertexShader = /* glsl */ `
     if (k < 3.5) return stack(s, t);
     if (k < 4.5) return crystal(s, t);
     return ring(s, t);
+#endif
   }
 
   // A point in a place's own frame, in the world (see world.ts).
@@ -389,47 +426,70 @@ const vertexShader = /* glsl */ `
   }
 
   void main() {
+#ifdef OPENING
+    if (aGhost > 0.5) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      return;
+    }
+#endif
     vec3 pos;
     float glow;
     float hue;
     float size;
     float open = 1.0;
 
-    if (aGhost > 0.5) {
-      // A faint standing copy of one chapter's shape at its place, so the
-      // world ahead is already there as you fly toward it. It gives way
-      // where you are, since the swarm itself is there.
-      gGhost = true;
-      float k = floor(aSeed2.y * ${PLACE_COUNT}.0);
-      Shape g = formation(k, aSeed, aSeed2);
-      pos = place(k, g.pos);
-      glow = g.glow * 0.3 * smoothstep(0.35, 0.9, abs(uChapter - k)) * uIntro;
+    // A ghost is a faint standing copy of one chapter's shape at its place, so
+    // the world ahead is already there as you fly toward it. It gives way
+    // where you are, since the swarm itself is there.
+    gGhost = aGhost > 0.5;
+    float k = floor(aSeed2.y * ${PLACE_COUNT}.0);
+    // The shapes are worked out here once and once more below, and nowhere
+    // else: drivers write each call out in full, and take seconds over it.
+    float from = gGhost ? k : uFrom;
+    Shape a = formation(from, aSeed, aSeed2);
+    pos = place(from, a.pos);
+    glow = a.glow;
+    hue = a.hue;
+    size = a.size;
+#ifdef OPENING
+    // Scrolled away before the other shapes are in: the stream goes along with
+    // the page, and the name goes with the hero, so it's never on other words.
+    if (uNameCount > 0.5 && aSeed.w < 0.6) glow *= 1.0 - smoothstep(0.12, 0.5, uChapter);
+    pos = mix(pos, place(uTo, a.pos), smoothstep(0.0, 1.0, uMix));
+#else
+    if (gGhost) {
+      glow *= 0.3 * smoothstep(0.35, 0.9, abs(uChapter - k)) * uIntro * uAhead;
       // Contact's ring only shows from Credentials on: seen small from Work it
       // read as a stray circle beside the text.
       if (k > 4.5) glow *= smoothstep(4.0, 4.6, uChapter);
-      hue = g.hue;
-      size = g.size;
-    } else {
+      // Credentials' crystal looked like a smudge beside the text from there.
+      else if (k > 3.5) glow *= smoothstep(3.3, 3.8, uChapter);
+    } else if (uMix > 0.0) {
       // The swarm travels with you: it leaves one place's shape and
       // re-forms as the next at the next place, each point on its own beat,
       // swirling through noise on the way.
-      Shape a = formation(uFrom, aSeed, aSeed2);
       Shape b = formation(uTo, aSeed, aSeed2);
       float m = smoothstep(0.0, 1.0, clamp((uMix - aSeed2.w * 0.4) / 0.6, 0.0, 1.0));
-      pos = mix(place(uFrom, a.pos), place(uTo, b.pos), m);
+      pos = mix(pos, place(uTo, b.pos), m);
       float flight = m * (1.0 - m) * 4.0;
       pos += snoise3(pos * 0.25 + aSeed.xyz * 3.0 + uTime * 0.1) * flight * 1.3;
-      pos += snoise3(pos * 0.35 + uTime * 0.05) * 0.06;
-      glow = mix(a.glow, b.glow, m) + flight * 0.15;
-      hue = mix(a.hue, b.hue, m);
-      size = mix(a.size, b.size, m);
+      glow = mix(glow, b.glow, m) + flight * 0.15;
+      hue = mix(hue, b.hue, m);
+      size = mix(size, b.size, m);
+    }
+#endif
+    if (!gGhost) {
+      // Hardly at all for the tower's outlines, which have a floor to fit.
+      float fits = uTower * smoothstep(0.7, 0.2, abs(uChapter - 3.0));
+      pos += snoise3(pos * 0.35 + uTime * 0.05) * mix(0.06, 0.008, fits);
 
       // The intro: everything starts folded into its loading line and
-      // opens out from the middle.
+      // opens out from the middle. Until then the page draws the line.
       open = smoothstep(0.0, 1.0, clamp((uIntro - abs(aSeed.x - 0.5) * 0.6 - aSeed2.z * 0.15) / 0.5, 0.0, 1.0));
-      vec3 folded = place(0.0, vec3((aSeed.x - 0.5) * 2.0 * uHalfW, (aSeed2.x - 0.5) * 0.02, 0.0));
+      vec3 folded = place(0.0, vec3((aSeed.x - 0.5) * 2.0 * uHalfW, uSeam + (aSeed2.x - 0.5) * 0.02, 0.0));
       pos = mix(folded, pos, open);
-      glow = mix(0.9, glow, open);
+      glow = mix(0.9, glow, open) * smoothstep(0.0, 0.05, uIntro);
       hue = mix(aSeed.x, hue, open);
     }
 
@@ -553,7 +613,8 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uChapter: { value: 0 },
     uFocus: { value: 10 },
     uLayers: { value: [0, 0, 0, 0] },
-    uBends: { value: ringBends.map(() => new Vector3()) },
+    uTower: { value: 0 },
+    uTowerAt: { value: new Vector3() },
     uPress: { value: 0 },
     uName: { value: new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType) as DataTexture },
     uNameCount: { value: 0 },
@@ -562,6 +623,7 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uNameHeld: { value: 0 },
     uBall: { value: new Vector3() },
     uCorners: { value: CORNERS },
+    uCornerEdges: { value: CORNER_EDGES },
     uColA: { value: new Color() },
     uColB: { value: new Color() },
     uColC: { value: new Color() },
@@ -570,18 +632,20 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uSafeCount: { value: 0 },
     uSafeOn: { value: 1 },
     uTravel: { value: 0 },
+    uSeam: { value: 0 },
+    uAhead: { value: 0 },
   };
 
-  const material = new ShaderMaterial({
-    uniforms,
-    vertexShader,
-    fragmentShader,
-    transparent: true,
-    depthTest: false,
-    depthWrite: false,
-  });
+  // The whole program holds all six shapes and takes a graphics driver a
+  // second or more to compile the first time. The hero opens on one that
+  // only knows its own, and the whole one takes over once it's in.
+  const program = (defines: Record<string, number> = {}) =>
+    new ShaderMaterial({ uniforms, defines, vertexShader, fragmentShader, transparent: true, depthTest: false, depthWrite: false });
+  const opening = program({ OPENING: 1 });
+  const material = program();
+  let wholeAt = 0;
 
-  const points = new Points(geometry, material);
+  const points = new Points(geometry, opening);
   points.frustumCulled = false;
 
   let theme = opts.theme;
@@ -592,8 +656,9 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
     uniforms.uColB.value.set(p.b);
     uniforms.uColC.value.set(p.c);
     uniforms.uLight.value = p.light;
-    material.blending = next === "dark" ? AdditiveBlending : NormalBlending;
-    material.needsUpdate = true;
+    [opening, material].forEach((m) => {
+      m.blending = next === "dark" ? AdditiveBlending : NormalBlending;
+    });
   };
   setTheme(opts.theme);
 
@@ -614,7 +679,6 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
 
   // Work's nodes in the world, as network() places them this frame.
   const nodeWorld = NODES.map(() => new Vector3());
-  const layerPoints = Array.from({ length: LAYER_COUNT }, () => new Vector3());
   const stackCenter = new Vector3();
   const cornerPoints = Array.from({ length: CORNER_COUNT + 1 }, () => new Vector3());
   const crystalTurn = new Euler();
@@ -635,9 +699,14 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       uniforms.uChapter.value = f.chapter;
       uniforms.uFocus.value = f.focusDist;
       uniforms.uLayers.value = f.layers;
-      ringBends.forEach((b, i) => uniforms.uBends.value[i].set(b.at, b.dip, b.lift));
+      const { tower } = stageState;
+      uniforms.uTower.value = tower ? 1 : 0;
+      // From pixels to how far off the camera's middle, a unit away from it.
+      const px = (2 * f.tanHalf) / window.innerHeight;
+      if (tower) uniforms.uTowerAt.value.set((tower.x - window.innerWidth / 2) * px, (window.innerHeight / 2 - tower.y) * px, tower.unit * px);
       uniforms.uPress.value = f.pointer.press;
       uniforms.uIntro.value = f.intro;
+      uniforms.uAhead.value = wholeAt ? Math.min(1, (performance.now() - wholeAt) / 900) : 0;
       uniforms.uHalfW.value = f.halfW;
       uniforms.uHalfH.value = f.halfH;
       uniforms.uViewH.value = f.viewH;
@@ -653,9 +722,9 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       f.safe.forEach((r, i) => uniforms.uSafe.value[i].set(r.x0, r.y0, r.x1, r.y1));
       uniforms.uSafeCount.value = f.safeCount;
       // Diving into a node, the camera flies through it: no dimming then.
-      // SafeFlow's text (Work's third) has a whole node behind it, bright
-      // enough to show through the usual fade, so there it goes entirely.
-      uniforms.uSafeOn.value = (1 - f.dive) * (1 + 0.136 * f.focus[2]);
+      // A node behind Work's text is bright enough to show through the usual
+      // fade, so there it goes entirely.
+      uniforms.uSafeOn.value = (1 - f.dive) * (1 + 0.136 * Math.max(0, 1 - Math.abs(f.chapter - 1) * 2));
       uniforms.uTravel.value = f.travel;
       uniforms.uNameHeld.value = f.held * Math.max(0, 1 - f.chapter * 4);
       f.press.forEach((p, i) => uniforms.uNamePress.value[i].set(p.x, p.y, p.by, p.scatter));
@@ -681,14 +750,21 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       uniforms.uName.value = texture;
       uniforms.uNameSize.value.set(128, rows);
       uniforms.uNameCount.value = name?.count ?? 0;
+      uniforms.uSeam.value = name?.seam ?? 0;
+    },
+    async finish(compile, still, draw) {
+      const one = new BufferGeometry();
+      Object.entries(geometry.attributes).forEach(([key, value]) => one.setAttribute(key, value));
+      one.setDrawRange(0, 1);
+      const waiting = new Points(one, material);
+      waiting.frustumCulled = false;
+      await compile(waiting);
+      await still;
+      draw(waiting);
+      points.material = material;
+      wholeAt = performance.now();
     },
     labels(f) {
-      // The front of each Skills layer, placed as stack() places it.
-      layerPoints.forEach((p, k) => {
-        const y = (1.5 - k) * 0.95;
-        p.set(0, y * Math.cos(STACK_TILT) - 1.9 * Math.sin(STACK_TILT), y * Math.sin(STACK_TILT) + 1.9 * Math.cos(STACK_TILT));
-        toWorld(3, p.add(stackCenter.set(f.mobile ? 0 : f.halfW * 0.55, f.mobile ? f.halfH * 0.45 : 0, -1)));
-      });
       // The crystal's corners, and its middle last, placed as crystal() places
       // them.
       const scale = 0.82 + 0.03 * Math.sin(f.time * 0.8);
@@ -705,13 +781,13 @@ export const createParticles = (opts: { mobile: boolean; theme: Theme }): Piece 
       return [
         // Work's tags step aside while the camera dives into a node.
         { set: "work", points: nodeWorld, visible: near(1) * (1 - f.dive) },
-        { set: "skills", points: layerPoints, visible: near(3) },
         { set: "creds", points: cornerPoints, visible: near(4) },
       ];
     },
     dispose() {
       geometry.dispose();
       uniforms.uName.value.dispose();
+      opening.dispose();
       material.dispose();
     },
   };

@@ -16,11 +16,17 @@ export const stageState = {
   tourAt: 0,
   /** performance.now() when the intro began to open, or 0 while it's loading. */
   openedAt: 0,
+  /** performance.now() when the stage first drew, or 0. */
+  drawnAt: 0,
+  /** The stage has all its shapes, and won't hold anything up for them. */
+  whole: false,
   /** Where in the Skills scene (its data-progress, 0 → 1) each layer of the
       stack locks into place, top to bottom; set by the Skills section. */
   layerAt: [0.2, 0.4, 0.6, 0.8],
-  /** How built each layer is (0 → 1), written by the stage for the tags. */
-  layers: [0, 0, 0, 0],
+  /** Skills' tower (sections/skills/), or null without one: where its middle
+      is in the window once it holds still there, and the pixels to one of its
+      units. Each layer's points draw the floor to come, and go into it. */
+  tower: null as { x: number; y: number; unit: number } | null,
   /** How far the Work network has been spun by dragging it (radians), how
       fast it's still turning (radians a second), and whether it's held. */
   spin: 0,
@@ -70,17 +76,6 @@ export const pressFoothold = (index: number, pixels: number, scatter: number) =>
   spot.press = pixels;
   spot.scatter = scatter;
   wake("foothold");
-};
-
-// How the Skills stack's rings give under a figure standing on them
-// (src/runner/rings.ts), top to bottom, in the stack's own units: `at` is
-// where around the ring (radians, 90° at the front), `dip` how far it's
-// pressed down there and `lift` how far the whole ring is off its place.
-export const RING_GRIP = 5; // how local the dip is: higher is narrower
-export const ringBends = Array.from({ length: 4 }, () => ({ at: Math.PI / 2, dip: 0, lift: 0 }));
-/** After changing ringBends: draws them, waking the stage only if it sleeps. */
-export const bendRings = () => {
-  if (!stageState.awake) wake("rings");
 };
 
 // Credentials' crystal as a ball for a figure to run on (src/runner). The
@@ -229,10 +224,10 @@ export const setCovered = (covered: boolean) => {
 };
 
 // Screen positions of points in the scene that the page labels (the Work
-// network's nodes, the Skills stack's layers, the Credentials crystal's
+// network's nodes, the Credentials crystal's
 // twelve corners and its middle), sent after every rendered
 // frame. `visible` fades 0 → 1 while the scene shows them.
-export type LabelSet = "work" | "skills" | "creds";
+export type LabelSet = "work" | "creds";
 export type ScreenPoint = { x: number; y: number };
 type LabelListener = (set: LabelSet, points: ScreenPoint[], visible: number) => void;
 const labelListeners = new Set<LabelListener>();
