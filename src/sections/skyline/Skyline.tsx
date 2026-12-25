@@ -1,14 +1,17 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import type { Stage } from "./Scene";
 import { onTold } from "../../runner/events";
+import { onCovered, stageState } from "../../stage/store";
 
 const Scene = lazy(() => import("./Scene"));
 const Play = lazy(() => import("./Play"));
 
 // Room for the footer's city. It's built out of sight, a little at a time: once
-// the hero's Runner is there and the page has stood still a while, or when the
-// visitor gets to Credentials.
+// the hero's Runner has crossed the name (building it would stop his run for a
+// moment) and the page has stood still a while, or when the visitor gets to
+// Credentials. Never behind an open case study: it waits for that to close.
 const QUIET_MS = 1500;
+const CROSSED_MS = 7000;
 // The picture is decoration, so assistive tech meets only the game's buttons
 // (Play.tsx), which come once Runner is there to play.
 const Skyline = () => {
@@ -24,13 +27,21 @@ const Skyline = () => {
     const watch = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "900px 0px" });
     for (const at of [el, document.getElementById("credentials")]) if (at) watch.observe(at);
     let timer = 0;
-    const wait = () => {
+    let due = false;
+    const after = (ms: number) => {
       clearTimeout(timer);
-      timer = window.setTimeout(() => setNear(true), QUIET_MS);
+      timer = window.setTimeout(() => (stageState.covered ? (due = true) : setNear(true)), ms);
     };
+    const offCovered = onCovered(() => {
+      if (stageState.covered || !due) return;
+      due = false;
+      after(QUIET_MS);
+    });
+    // Scrolling on, the visitor has sent him off the name.
+    const wait = () => after(QUIET_MS);
     const off = onTold((event) => {
       if (event !== "here") return;
-      wait();
+      after(CROSSED_MS);
       addEventListener("scroll", wait, { passive: true });
     });
     return () => {
@@ -38,6 +49,7 @@ const Skyline = () => {
       removeEventListener("scroll", wait);
       watch.disconnect();
       off();
+      offCovered();
     };
   }, []);
   return (

@@ -24,6 +24,8 @@ import { POSTED_S, boxAt, mailbox, play } from "../contact/mailbox";
 const STEP = 1 / 120;
 /** This long without anything, and he nods off. */
 const BORED_MS = 20_000;
+/** The top menu, in pixels. */
+const MENU = 72;
 /** The city has him once this much of it is in the window, and gives him back
     to the page when only this much is left. */
 const TAKES = 0.5;
@@ -102,9 +104,11 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
       // Up to the window's top edge with the page scrolled to its end.
       const above = box.getBoundingClientRect().top + window.scrollY - (document.documentElement.scrollHeight - window.innerHeight);
       // Or to over Contact's mailbox, which he's shot out of.
-      const post = boxAt();
-      const upTo = post ? box.getBoundingClientRect().top - post.top + tall * 1.6 : 0;
-      const sky = Math.ceil(Math.max(tall * 1.8, Math.min(600, Math.max(above, upTo))));
+      // It may not be there yet: it stands level with the form's last field.
+      const form = document.querySelector("#contact form")?.getBoundingClientRect();
+      const post = boxAt()?.top ?? (form && form.bottom - 190);
+      const upTo = post ? box.getBoundingClientRect().top - post + tall * 1.6 : 0;
+      const sky = Math.ceil(Math.max(tall * 1.8, Math.min(820, Math.max(above, upTo))));
       // Down to the page's end too: the street runs on under the footer.
       const under = Math.round(Math.max(0, document.documentElement.scrollHeight - (box.getBoundingClientRect().bottom + window.scrollY)));
       el.width = Math.round(width * ratio);
@@ -275,7 +279,7 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
         for (const l of list.reverse()) {
           if (!l) continue;
           const w = ctx.measureText(l.text).width + 8;
-          const x = Math.min(width - w / 2, Math.max(w / 2, l.x));
+          const x = Math.min(width - w / 2 - 12, Math.max(w / 2 + 12, l.x));
           // Clear of the words and the button in the top corners.
           const corner = 1 - clamp01(Math.min(x - 340, width - 170 - x) / 160);
           let y = Math.max(74 * corner - (sky - size) * (1 - corner), l.y);
@@ -454,20 +458,21 @@ const Scene = ({ stage, onReady }: { stage: React.RefObject<Stage>; onReady: () 
           lean.atY += (lean.y - lean.atY) * (1 - Math.exp(-3 * dt));
           if (alive > 0 || Math.abs(lean.x - lean.atX) + Math.abs(lean.y - lean.atY) > 0.002) busy = true;
         }
-        if (!game && state.risen > 0.8 && runner.away() && !state.crossed && figure && free) {
+        if (!game && state.risen > 0.5 && runner.away() && !state.crossed && figure && free) {
           const out = boxAt();
-          const seenIt = !!out && out.sill > 0;
+          const seenIt = !!out && out.sill > MENU + tall * 0.3;
           if (seenIt && !mailbox.act && !posting) {
-            // It rattles first.
+            // It rattles and opens first.
             posting = true;
             play("post");
           }
-          if (!posting || mailbox.act !== "post" || mailbox.t >= POSTED_S) {
+          if (!posting || !seenIt || mailbox.act !== "post" || mailbox.t >= POSTED_S) {
             posting = false;
             state.crossed = true;
             const at = box.getBoundingClientRect();
-            // The first time he flies right into a letter.
-            runner.cross(!state.splat, out && { x: out.x - at.left, y: Math.max(-sky - tall, out.sill - tall * 0.3 - at.top) });
+            // The first time he flies right into a letter. Near the top menu he
+            // drops out of the box: shot up, he'd be out of sight.
+            runner.cross(!state.splat, seenIt && out!.sill > MENU + tall * 2.6, out && { x: out.x - at.left, y: Math.max(-sky - tall, Math.max(out.sill, 0) - tall * 0.3 - at.top) });
             state.splat = true;
             if (out) figure.be(tall * 0.7);
           } else busy = true;

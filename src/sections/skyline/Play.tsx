@@ -223,11 +223,11 @@ const Play = ({ stage, box, onOpen }: { stage: React.RefObject<Stage>; box: Reac
       <p className="sr-only" role="status">{said}</p>
 
       {!open && (
-        <div className="absolute left-6 md:left-14 top-4 flex items-center gap-4">
+        <div className="absolute left-6 md:left-14 top-4 flex items-center gap-4 md:gap-6">
+          <p aria-hidden="true" className="font-display font-bold text-xl md:text-4xl tracking-[-0.04em] leading-none text-primary-text">Race a small neural network</p>
           <button ref={opener} type="button" aria-label="Try it: race a small neural network" onClick={() => begin("race")} onPointerEnter={(e) => e.pointerType === "mouse" && stage.current.dare(true)} onPointerLeave={() => stage.current.dare(false)} onFocus={() => stage.current.dare(true)} onBlur={() => stage.current.dare(false)} className={`${MAIN} pointer-events-auto`}>
             Try it
           </button>
-          <p aria-hidden="true" className="text-sm text-primary-secondary">Race a small neural network</p>
         </div>
       )}
 

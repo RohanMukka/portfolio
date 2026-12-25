@@ -265,9 +265,10 @@ export const makeSwinger = (city: City, tall: number, sky: number, onTouch: (tow
   };
 
   return {
-    /** Over the name to the last letter: shot out of the mailbox above, or in
-        from the left if there isn't one. */
-    cross: (splat: boolean, out: Vec | null) => {
+    /** Over the name to the last letter: shot up out of the mailbox above, or
+        falling from there if it's out of sight, or in from the left if there
+        isn't one. */
+    cross: (splat: boolean, shot: boolean, out: Vec | null) => {
       if (mode !== "away") return;
       clumsy = splat;
       dir = 1;
@@ -282,7 +283,7 @@ export const makeSwinger = (city: City, tall: number, sky: number, onTouch: (tow
         legs = [{ kind: "wall", tower: wall }, { kind: "swing", tower: wall + 2 }, { kind: "land", tower: last }];
         if (!out) legs.unshift({ kind: "swing", tower: 1 }, { kind: "swing", tower: wall - 2 });
       }
-      fly(tall * (out ? 0.45 : 1.1), !!out);
+      fly(tall * (out ? (shot ? 0.45 : 0.02) : 1.1), !!out);
     },
     /** Standing on the last letter, without the journey. */
     rest: () => {
