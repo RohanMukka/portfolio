@@ -45,7 +45,7 @@ const InUse = ({ media, container }: { media: ProjectMedia; container: React.Ref
   // Narrow enough that the whole screen (16:10 plus its bar) fits under the
   // case study's header on short laptop screens.
   return (
-    <figure className="[perspective:1600px]" style={{ maxWidth: "min(100%, calc((100svh - 11rem) * 1.6))" }}>
+    <div className="[perspective:1600px]" style={{ maxWidth: "min(100%, calc((100svh - 11rem) * 1.6))" }}>
       <motion.div
         ref={screen}
         style={{ rotateX, scale, y, transformOrigin: "50% 100%" }}
@@ -84,8 +84,7 @@ const InUse = ({ media, container }: { media: ProjectMedia; container: React.Ref
           )}
         </div>
       </motion.div>
-      <figcaption className="mt-5 max-w-3xl text-sm font-semibold text-primary-secondary">{media.shows}</figcaption>
-    </figure>
+    </div>
   );
 };
 

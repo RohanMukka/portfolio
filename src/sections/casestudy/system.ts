@@ -20,8 +20,8 @@ export type Part = { id: string; label: string; sub?: string; x: number; z: numb
 export type Road = { from: string; to: string; points: { x: number; z: number }[] };
 export type System = { parts: Part[]; roads: Road[]; middle: { x: number; z: number }; reach: number };
 
-export const layOut = (diagram: Diagram, kinds: Record<string, Kind>): System => {
-  const parts = diagram.nodes.map((n): Part => ({ id: n.id, label: n.label, sub: n.sub, x: n.col * COL, z: n.row * ROW, kind: kinds[n.id] ?? "queue" }));
+export const layOut = (diagram: Diagram, kinds: Record<string, Kind>, row = ROW, col = COL): System => {
+  const parts = diagram.nodes.map((n): Part => ({ id: n.id, label: n.label, sub: n.sub, x: n.col * col, z: n.row * row, kind: kinds[n.id] ?? "queue" }));
   const part = (id: string) => parts.find((p) => p.id === id)!;
   const roads = diagram.edges.map(({ from, to, route }): Road => {
     const [a, b] = [part(from), part(to)];
@@ -61,6 +61,9 @@ export type Route = {
   stops: number[];
   length: number;
   at: (far: number) => { x: number; y: number; z: number; /** The way he's heading. */ dx: number; dz: number; air: boolean };
+  /** The blocks he steps on between two places along it (as places in the
+      system's list), and with `ends` both ends of a road he's on. */
+  under: (from: number, to: number, ends?: boolean) => Set<number>;
 };
 
 /** The whole walk as one line, sampled evenly. */
@@ -82,8 +85,8 @@ export const makeRoute = (system: System, ids: string[]): Route => {
     stopAt.push(line.length - 1);
   });
 
-  const onBlock = ({ x, z }: { x: number; z: number }) => system.parts.some((p) => Math.abs(p.x - x) < HALF_W && Math.abs(p.z - z) < HALF_D);
-  const floor = line.map((p) => (onBlock(p) ? TALL : 0));
+  const blocks = line.map(({ x, z }) => system.parts.findIndex((p) => Math.abs(p.x - x) < HALF_W && Math.abs(p.z - z) < HALF_D));
+  const floor = blocks.map((b) => (b >= 0 ? TALL : 0));
   const high = [...floor];
   const air = line.map(() => false);
   const reach = Math.round(HOP / STEP);
@@ -103,6 +106,13 @@ export const makeRoute = (system: System, ids: string[]): Route => {
   return {
     stops: stopAt.map((i) => i * STEP),
     length: last * STEP,
+    under: (from, to, ends = false) => {
+      let i = Math.max(0, Math.floor(Math.min(from, to) / STEP));
+      let j = Math.min(last, Math.ceil(Math.max(from, to) / STEP));
+      while (ends && i > 0 && blocks[i] < 0) i--;
+      while (ends && j < last && blocks[j] < 0) j++;
+      return new Set(blocks.slice(i, j + 1).filter((b) => b >= 0));
+    },
     at: (far) => {
       const f = Math.min(last, Math.max(0, far / STEP));
       const i = Math.min(Math.max(0, last - 1), Math.floor(f));

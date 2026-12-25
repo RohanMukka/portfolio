@@ -6,12 +6,14 @@ import { diagrams } from "../../data/diagrams";
 import { LG } from "../../lib/breakpoints";
 import { motionPaused } from "../../lib/motion";
 import InUse from "../work/InUse";
+import PaperSheets from "./PaperSheets";
 import { Label, pad, ProjectLinks, Rise } from "../work/shared";
 import AnswerCheck from "../work/try/AnswerCheck";
 import Reroute from "../work/try/Reroute";
 import SystemWorld from "./SystemWorld";
 import { walks, type Stop } from "./walks";
 import type { Scene } from "./world";
+import { PAGE } from "../../lib/layout";
 
 // A case study: what the project is, its numbers and its code on the first
 // screen; then a walk through its system with Runner, a stop for each key
@@ -24,9 +26,19 @@ const PROOF: Record<string, React.LazyExoticComponent<React.FC>> = {
   reviewguard: lazy(() => import("../work/proof/ReviewGuardProof")),
 };
 // A piece of the project that runs on the page, the same as in Work.
-const TRY: Record<string, React.FC> = { nexusrag: AnswerCheck, safeflow: Reroute };
+const TRY: Record<string, { Piece: React.FC; title: string; line: string }> = {
+  nexusrag: {
+    Piece: AnswerCheck,
+    title: "Fool it yourself.",
+    line: "NexusRAG counts how many of an answer’s words are in its sources. Say the opposite of the source and see whether it notices.",
+  },
+  safeflow: {
+    Piece: Reroute,
+    title: "Send the crowd yourself.",
+    line: "Pick a gate. A built-in safety rule refuses to send crowds to one that’s VIP-only or under maintenance.",
+  },
+};
 
-const WIDE = "max-w-[120rem] mx-auto px-6 md:px-14";
 const SCREEN = "min-h-[calc(100svh-4rem)]";
 
 const projectOf = (title: string) => projects.find((p) => p.title === title)!;
@@ -43,7 +55,7 @@ const Cover = ({ title, number, preview = false }: { title: string; number: numb
   const project = projectOf(title);
   const Title = preview ? "p" : "h1";
   return (
-    <header className={`${WIDE} ${SCREEN} flex flex-col justify-center py-12 [@media(max-height:760px)]:py-6`}>
+    <header className={`${PAGE} ${SCREEN} flex flex-col justify-center py-12 [@media(max-height:760px)]:py-6`}>
       <div className="lg:w-[47%] lg:max-w-[46rem]">
         <p className="hud text-primary-secondary">
           <span className="text-accent">{pad(number)}</span> · {project.category}
@@ -112,7 +124,8 @@ const Page = ({ title, number, total, nextTitle, scroller, onNext }: {
     const far = middles[0] > view * 0.98;
     setActive(far ? -1 : Math.round(at));
     const leaving = clamp((top(rest.current) - view * 0.3) / (view * 0.35));
-    const arriving = wide ? 1 : clamp((view * 0.9 - top(steps.current[0])) / (view * 0.3));
+    // On a phone they share a column: the list of stops goes first.
+    const arriving = wide ? 1 : clamp((view * 0.34 - top(steps.current[0])) / (view * 0.24));
     return { title, walk, at, build: null, opacity: Math.min(leaving, arriving), far };
   }, [title, nextTitle, walk, nextWalk]);
 
@@ -157,7 +170,7 @@ const Page = ({ title, number, total, nextTitle, scroller, onNext }: {
       <article key={title} className="relative">
         <Cover title={title} number={number} />
 
-        <section aria-labelledby="walk-heading" className={WIDE}>
+        <section aria-labelledby="walk-heading" className={PAGE}>
           <div className="lg:w-[40%] pt-10 pb-[12vh]">
             <h2 id="walk-heading" className="font-display font-bold text-4xl md:text-6xl tracking-[-0.045em] leading-[1] text-primary-text">
               <Accented text={walk.heading} />
@@ -203,7 +216,7 @@ const Page = ({ title, number, total, nextTitle, scroller, onNext }: {
           </ol>
         </section>
 
-        <div ref={rest} className={`${WIDE} pb-24 lg:pb-[28vh]`}>
+        <div ref={rest} className={`${PAGE} pb-24 lg:pb-[28vh]`}>
           {Proof && (
             <Suspense fallback={<div className="min-h-[60rem]" />}>
               <Proof />
@@ -211,34 +224,38 @@ const Page = ({ title, number, total, nextTitle, scroller, onNext }: {
           )}
 
           {Try && (
-            <section className="pt-20 md:pt-32">
-              <Rise>
+            <section aria-labelledby="try-heading" className="pt-20 md:pt-32 grid lg:grid-cols-12 gap-x-12 gap-y-10">
+              <Rise className="lg:col-span-5">
                 <Label>Try it</Label>
+                <h2 id="try-heading" className="mt-6 font-display font-bold text-4xl md:text-6xl tracking-[-0.04em] leading-[0.95] text-primary-text">{Try.title}</h2>
+                <p className="mt-6 max-w-md text-base md:text-lg leading-relaxed text-primary-secondary">{Try.line}</p>
               </Rise>
-              <Rise delay={0.05} className="max-w-2xl">
-                <Try />
+              <Rise delay={0.05} className="lg:col-span-7">
+                <Try.Piece />
               </Rise>
             </section>
           )}
 
           {project.media && (
-            <section className="pt-20 md:pt-32">
-              <Rise>
+            <section aria-labelledby="use-heading" className="pt-20 md:pt-32 grid lg:grid-cols-12 lg:items-center gap-x-12 gap-y-10">
+              <Rise className="lg:col-span-4">
                 <Label>In use</Label>
+                <h2 id="use-heading" className="mt-6 font-display font-bold text-4xl md:text-6xl tracking-[-0.04em] leading-[0.95] text-primary-text">See it run.</h2>
+                <p className="mt-6 max-w-md text-base md:text-lg leading-relaxed text-primary-secondary">{project.media.shows}</p>
               </Rise>
-              <InUse media={project.media} container={scroller} />
+              <div className="lg:col-span-8">
+                <InUse media={project.media} container={scroller} />
+              </div>
             </section>
           )}
 
           {study.paper && (
-            <section className="pt-20 md:pt-32">
-              <Rise>
+            <section aria-labelledby="paper-heading" className="pt-20 md:pt-32 grid lg:grid-cols-12 lg:items-center gap-x-12 gap-y-14">
+              <Rise className="lg:col-span-6">
                 <Label>The paper</Label>
-              </Rise>
-              <Rise delay={0.05}>
-                <h2 className="max-w-4xl font-display font-bold text-2xl md:text-4xl tracking-[-0.03em] leading-tight text-primary-text">{study.paper.title}</h2>
+                <h2 id="paper-heading" className="mt-6 max-w-4xl font-display font-bold text-2xl md:text-4xl tracking-[-0.03em] leading-tight text-primary-text">{study.paper.title}</h2>
                 <p className="mt-5 text-base md:text-lg text-primary-text">{study.paper.authors}</p>
-                <p className="mt-2 max-w-2xl text-base text-primary-secondary leading-relaxed">{study.paper.check}</p>
+                <p className="mt-2 max-w-xl text-base text-primary-secondary leading-relaxed">{study.paper.check}</p>
                 <ul className="mt-6 flex flex-wrap gap-x-8 gap-y-3">
                   {study.paper.links.map((l) => (
                     <li key={l.label}>
@@ -255,13 +272,16 @@ const Page = ({ title, number, total, nextTitle, scroller, onNext }: {
                   ))}
                 </ul>
               </Rise>
+              <div className="lg:col-span-6">
+                <PaperSheets pages={study.paper.pages} href={study.paper.links[0].href} container={scroller} />
+              </div>
             </section>
           )}
         </div>
       </article>
 
       <section ref={next} className="relative border-t border-primary-text/10">
-        <p aria-hidden="true" className={`${WIDE} hud absolute inset-x-0 top-6 text-primary-secondary`}>Next project</p>
+        <p aria-hidden="true" className={`${PAGE} hud absolute inset-x-0 top-6 text-primary-secondary`}>Next project</p>
         <div inert aria-hidden="true">
           <Cover title={nextTitle} number={(number % total) + 1} preview />
         </div>

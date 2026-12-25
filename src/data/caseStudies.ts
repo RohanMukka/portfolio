@@ -12,6 +12,7 @@ export interface CaseStudy {
     title: string;
     authors: string;
     check: string; // how its numbers are kept honest
+    pages: [string, string]; // pictures of its first page and of one with results
     links: { label: string; href: string }[];
   };
 }
@@ -197,6 +198,7 @@ export const caseStudies: Record<string, CaseStudy> = {
       title: "The Protocol Gap Is Not a Property of Your Model: Leakage and Information in YelpCHI Fake Review Detection",
       authors: "Rohan Mukka and Rithwik Reddy Donthi Reddy, University of Oklahoma",
       check: "Every push to the repo compares each number in the paper with the saved results, and fails if one has drifted.",
+      pages: ["/projects/reviewguard-paper-1.webp", "/projects/reviewguard-paper-6.webp"],
       links: [
         { label: "Read the paper", href: "https://github.com/RohanMukka/ReviewGuard/blob/main/paper/main.pdf" },
         { label: "Poster", href: "https://github.com/RohanMukka/ReviewGuard/blob/main/poster/reviewguard_poster.pdf" },

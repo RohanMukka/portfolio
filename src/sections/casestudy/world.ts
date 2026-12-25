@@ -5,9 +5,10 @@ import { isSoftwareRendering } from "../../lib/rendering";
 import { currentTheme } from "../../lib/theme";
 import { createClock } from "../../stage/clock";
 import type { Courier } from "./courier";
+import { frameStop, overWords, type Frame } from "./frame";
 import { paint } from "./paint";
-import { BESIDE, HALF_D, HALF_W, layOut, makeRoute, type Route, type System } from "./system";
-import { ease, eyeOf, type Camera } from "./view";
+import { BESIDE, layOut, makeRoute, type Route, type System } from "./system";
+import { eyeOf, fitted, steer, type Camera } from "./view";
 import type { Walk } from "./walks";
 
 // The world behind a case study: one canvas and one camera for the whole
@@ -33,7 +34,7 @@ const RISE_S = 0.7;
 /** How fast he runs, in the world's units a second. */
 const PACE = 6.5;
 
-type Place = { system: System; route: Route; walk: Walk; built: number[]; lit: number[]; roadLit: number[]; order: number[] };
+type Place = { system: System; route: Route; walk: Walk; built: number[]; lit: number[]; roadLit: number[]; /** 1 for the road he's on. */ trod: number[]; /** 0 where a block has no room beside the words. */ room: number[]; order: number[] };
 const places = new Map<string, Place>();
 const placeOf = (title: string, walk: Walk): Place => {
   const known = places.get(title);
@@ -49,6 +50,8 @@ const placeOf = (title: string, walk: Walk): Place => {
     built: system.parts.map(() => 0),
     lit: system.parts.map(() => 0),
     roadLit: system.roads.map(() => 0),
+    trod: system.roads.map(() => 0),
+    room: system.parts.map(() => 1),
     order: system.parts.map((p) => turn.indexOf(p.id)),
   };
   places.set(title, place);
@@ -58,6 +61,8 @@ const placeOf = (title: string, walk: Walk): Place => {
 /** Up, a little past, and down into place. */
 const settle = (k: number) => (k >= 1 ? 1 : k <= 0 ? 0 : 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2);
 
+const smooth = (k: number) => k * k * (3 - 2 * k);
+
 export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
   const c = canvas.getContext("2d")!;
   let width = 0;
@@ -66,6 +71,10 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
   let title = "";
   let place: Place;
   let cam: Camera | null = null;
+  /** How fast each part of the camera is changing. */
+  let going: Partial<Camera> = {};
+  /** Beside the words: how each stop of this walk is framed. */
+  let frames: Frame[] = [];
   let age = 0; // seconds since this place began to build
   let far = 0; // how far along the walk he is
   let courier: Courier | null = null;
@@ -78,21 +87,20 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
     const { system, route } = place;
     const wide = width >= LG;
     if (scene.far) {
-      // As near as shows all of it in the space there is.
       const room = { x: wide ? width * 0.51 : width * 0.94, y: height * (wide ? 0.84 : 0.5) };
-      const view: Camera = { ...system.middle, dist: 30, yaw: 0.48, pitch: 0.7, ox: wide ? 0.735 : 0.5, oy: wide ? 0.52 : 0.3 };
-      const eye = eyeOf(view, width, height);
-      const spots = system.parts.flatMap((p) => [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [eye(p.x + a * HALF_W, 0, p.z + b * HALF_D), eye(p.x + a * HALF_W, 1.7, p.z + b * HALF_D)])));
-      const xs = spots.map((p) => p.x);
-      const ys = spots.map((p) => p.y);
-      const [left, right, top, low] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      const fit = Math.min(1.7, room.x / (right - left), room.y / (low - top));
-      return { ...view, dist: 30 / fit, ox: view.ox - (((left + right) / 2 / width - view.ox) * fit), oy: view.oy - (((top + low) / 2 / height - view.oy) * fit) };
+      return fitted(system.parts, { ...system.middle, dist: 30, yaw: 0.48, pitch: 0.7, ox: wide ? 0.735 : 0.5, oy: wide ? 0.52 : 0.3 }, width, height, room);
     }
     const i = Math.round(Math.max(0, scene.at));
+    const looking = (far: number): Camera => {
+      const him = route.at(far);
+      return { x: him.x - BESIDE.x + 0.1, z: him.z - BESIDE.z + 0.1, dist: wide ? 13.5 : 19, yaw: i % 2 ? 0.3 : -0.26, pitch: 0.66, ox: wide ? 0.69 : 0.5, oy: wide ? 0.57 : 0.3 };
+    };
+    if (!wide) return looking(far);
+    const { at, with: about = [] } = place.walk.stops[i];
+    const { camera } = (frames[i] ??= frameStop(system, looking(route.stops[i]), at, about, width, height));
     // It goes where he goes, so he's never out of the picture.
-    const him = route.at(far);
-    return { x: him.x - BESIDE.x + 0.1, z: him.z - BESIDE.z + 0.1, dist: wide ? 13.5 : 19, yaw: i % 2 ? 0.3 : -0.26, pitch: 0.66, ox: wide ? 0.69 : 0.5, oy: wide ? 0.57 : 0.3 };
+    const { x, z } = looking(far);
+    return { ...camera, x, z };
   };
 
   const call = () => {
@@ -121,11 +129,12 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
       age = scene.build === null && !place.built.some((b) => b > 0.5) ? START_S : 99;
       far = 0;
       cam = null;
+      frames = [];
     }
     if (scene.opacity <= 0.005) return false;
     time += simDt;
     age += dt;
-    const { system, route, walk, built, lit, roadLit, order } = place;
+    const { system, route, walk, built, lit, roadLit, trod, room, order } = place;
     let changing = false;
 
     // The blocks coming up out of the floor.
@@ -145,8 +154,8 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
     far += by;
     const arrived = Math.abs(want - far) < 0.9;
     const now = here ? [here.at, ...(here.with ?? [])] : [];
-    const toward = (list: number[], i: number, to: number) => {
-      list[i] += (to - list[i]) * k(6);
+    const toward = (list: number[], i: number, to: number, rate = 6) => {
+      list[i] += (to - list[i]) * k(rate);
       if (Math.abs(to - list[i]) > 0.004) changing = true;
       else list[i] = to;
     };
@@ -160,9 +169,21 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
     pointer.nowX += (pointer.x - pointer.nowX) * k(4);
     pointer.nowY += (pointer.y - pointer.nowY) * k(4);
     if (Math.abs(pointer.x - pointer.nowX) + Math.abs(pointer.y - pointer.nowY) > 0.004) changing = true;
+    if (!cam) going = {};
     if (!cam) cam = scene.build === null && !still && age < 1 ? { ...to, yaw: to.yaw + 0.5, dist: to.dist * 1.25 } : to;
     else if (still) cam = to;
-    else if (ease(cam, to, k(scene.far ? 3.2 : 4.5)) > 0.003) changing = true;
+    else if (steer(cam, going, to, scene.far ? 6.5 : 9, dt)) changing = true;
+    // On the way it runs behind him. A block that has room where he's going,
+    // or that he still has to step on, stays clear of the words: the picture
+    // gives way, not the block, and not all at once.
+    const frame = scene.far ? null : frames[Math.max(0, stop)];
+    const under = route.under(far, want, true);
+    if (frame && !still) {
+      const now = eyeOf(cam, width, height);
+      const short = Math.max(0, ...system.parts.map((p, i) => ((frame.room[i] || under.has(i)) && room[i] > 0.3 ? overWords(now, p, width) : 0)));
+      const { x, z } = route.at(far);
+      cam.ox += Math.min((short / width) * k(30), Math.max(0, 0.88 - now(x, 0, z).x / width), 0.6 * dt);
+    }
     const seen: Camera = { ...cam, yaw: cam.yaw + pointer.nowX * 0.09, pitch: cam.pitch + pointer.nowY * 0.05 };
     const eye = eyeOf(seen, width, height);
 
@@ -177,10 +198,26 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
       figure = { d: foot.d - 0.4, draw: () => courier!.draw(c, foot) };
     }
 
+    // Beside the words, a block without room (frame.ts) goes into the floor.
+    // It comes up only once there is room, and is down before it's over them;
+    // the mouse has no say in it.
+    const plain = eyeOf(cam, width, height);
+    const soon = route.under(far, far + Math.sign(gap) * 1.6);
+    system.parts.forEach((p, i) => {
+      // One he still has to step on waits for its room too, until he's nearly there.
+      const held = under.has(i) && (room[i] > 0.3 || soon.has(i));
+      const clear = !frame || held || ((frame.room[i] || under.has(i)) && overWords(plain, p, width) < width * 0.02);
+      toward(room, i, clear ? 1 : 0, clear ? 6 : 16);
+    });
+    // The road under his feet is there even before the block it leads to.
+    const [a, b] = [...route.under(far, far, true)].map((i) => system.parts[i].id);
+    system.roads.forEach((road, i) => toward(trod, i, b && ((road.from === a && road.to === b) || (road.from === b && road.to === a)) ? 1 : 0, 14));
+    const standing = built.map((b, i) => b * smooth(room[i]));
+
     const ratio = canvas.width / width;
     c.setTransform(ratio, 0, 0, ratio, 0, 0);
     c.clearRect(0, 0, width, height);
-    paint(c, { system, eye, theme, width, height, built, lit, roadLit, time, figure });
+    paint(c, { system, eye, theme, width, height, built: standing, lit, roadLit, trod, time, figure });
     return changing;
   };
 
@@ -193,6 +230,7 @@ export const startWorld = (canvas: HTMLCanvasElement, read: () => Scene) => {
     canvas.width = Math.round(width * ratio);
     canvas.height = Math.round(height * ratio);
     cam = null;
+    frames = [];
     age = Math.max(age, title ? 99 : 0);
     call();
     clock.wake("resize");

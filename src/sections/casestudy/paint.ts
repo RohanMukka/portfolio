@@ -7,10 +7,31 @@ import type { Eye, Spot } from "./view";
 // does on top.
 
 type RGB = [number, number, number];
-type Ink = { ground: RGB; floor: RGB; top: RGB; side: RGB; edge: RGB; text: RGB; quiet: RGB; blue: RGB; pale: RGB; hot: RGB };
+type Ink = { floor: RGB; top: RGB; inlay: RGB; side: RGB; edge: RGB; road: RGB; pale: RGB; warm: RGB; hot: RGB };
 const INKS: Record<Theme, Ink> = {
-  dark: { ground: [10, 10, 13], floor: [92, 118, 190], top: [35, 43, 70], side: [17, 21, 36], edge: [128, 155, 230], text: [248, 250, 252], quiet: [164, 178, 200], blue: [66, 116, 255], pale: [169, 204, 255], hot: [255, 126, 46] },
-  light: { ground: [244, 241, 234], floor: [90, 110, 170], top: [255, 255, 255], side: [214, 219, 234], edge: [60, 88, 170], text: [0, 35, 102], quiet: [40, 74, 150], blue: [29, 63, 191], pale: [120, 146, 226], hot: [210, 92, 32] },
+  dark: { floor: [92, 118, 190], top: [198, 180, 236], inlay: [178, 158, 222], side: [30, 28, 78], edge: [226, 214, 255], road: [52, 48, 98], pale: [169, 204, 255], warm: [255, 206, 170], hot: [255, 126, 46] },
+  light: { floor: [90, 110, 170], top: [232, 222, 248], inlay: [214, 201, 238], side: [30, 30, 86], edge: [255, 255, 255], road: [203, 194, 226], pale: [74, 116, 238], warm: [255, 224, 200], hot: [226, 98, 30] },
+};
+const TEXT: RGB = [250, 247, 255];
+const QUIET: RGB = [196, 190, 236];
+const NIGHT: RGB = [28, 27, 84];
+const IVORY: RGB = [255, 246, 230];
+const SHADOW: RGB = [96, 74, 160];
+/** What each model is made of: its own colour, and a lighter one. The same
+    ones as in Skills' tower. */
+const MADE: Record<Kind, [RGB, RGB]> = {
+  docs: [[120, 150, 246], IVORY],
+  screen: [[74, 116, 238], [143, 182, 255]],
+  store: [[74, 116, 238], [143, 182, 255]],
+  cloud: [[138, 108, 255], [255, 176, 120]],
+  mind: [[242, 106, 22], [255, 208, 138]],
+  words: [[63, 174, 134], IVORY],
+  bars: [[242, 184, 75], [242, 106, 22]],
+  fork: [[63, 174, 134], [143, 240, 200]],
+  gate: [[74, 116, 238], IVORY],
+  queue: [[255, 127, 166], [242, 184, 75]],
+  people: [[242, 106, 22], [255, 214, 178]],
+  loop: [[63, 174, 134], [143, 240, 200]],
 };
 const blend = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const css = ([r, g, b]: RGB, a = 1) => `rgba(${r | 0},${g | 0},${b | 0},${a})`;
@@ -24,6 +45,7 @@ const round = (hw: number, hd: number, r: number): Corner[] => {
 };
 const disc = (r: number, n = 20): Corner[] => Array.from({ length: n }, (_, i) => [r * Math.cos((i / n) * 2 * Math.PI), r * Math.sin((i / n) * 2 * Math.PI)]);
 const BLOCK = round(HALF_W, HALF_D, 0.2);
+const INLAY = round(HALF_W - 0.13, HALF_D - 0.13, 0.12);
 const DISC = disc(0.46);
 const HEAD = disc(0.15, 12);
 const BODY = disc(0.2, 12);
@@ -51,13 +73,17 @@ export type Look = {
   lit: number[];
   /** 0 to 1 for each road: how far it's lit. */
   roadLit: number[];
+  /** 0 to 1 for a road that's there without its blocks: he's on it. */
+  trod?: number[];
   time: number;
+  /** Only the parts' names, larger: seen from further away. */
+  names?: boolean;
   /** Someone standing in it, drawn at his depth. */
   figure?: { d: number; draw: () => void } | null;
 };
 
 export const paint = (c: CanvasRenderingContext2D, look: Look) => {
-  const { system, eye, theme, width, height, built, lit, roadLit, time } = look;
+  const { system, eye, theme, width, height, built, lit, roadLit, trod, time, names } = look;
   const ink = INKS[theme];
   const dark = theme === "dark";
 
@@ -76,7 +102,7 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
       if ((b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x) <= 0) continue; // faces away
       const nx = shape[j][1] - shape[i][1];
       const nz = shape[i][0] - shape[j][0];
-      const face = blend(side, top, 0.12 + 0.3 * Math.max(0, (nx * 0.55 + nz * 0.35) / (Math.hypot(nx, nz) || 1)));
+      const face = blend(side, top, 0.06 + 0.22 * Math.max(0, (nx * 0.55 + nz * 0.35) / (Math.hypot(nx, nz) || 1)));
       c.fillStyle = c.strokeStyle = css(face);
       c.lineWidth = 0.7;
       trace([a, b, d, high[i]]);
@@ -118,7 +144,7 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
   // ---- the roads ----
   const builtOf = (id: string) => built[system.parts.findIndex((p) => p.id === id)];
   system.roads.forEach((road, i) => {
-    const there = Math.min(builtOf(road.from), builtOf(road.to));
+    const there = Math.max(Math.min(builtOf(road.from), builtOf(road.to)), trod?.[i] ?? 0);
     if (there <= 0.02) return;
     const line = road.points.map((p) => eye(p.x, 0, p.z));
     const stroke = (colour: string, w: number) => {
@@ -131,8 +157,8 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
     const s = line.reduce((n, p) => n + p.s, 0) / line.length;
     const on = roadLit[i];
     c.lineJoin = c.lineCap = "round";
-    stroke(css(blend(ink.side, ink.top, dark ? 0.35 : 0.1), there), s * 0.34);
-    stroke(css(blend(ink.edge, ink.hot, on), there * (0.25 + 0.6 * on)), Math.max(1, s * 0.022));
+    stroke(css(ink.road, there), s * 0.34);
+    stroke(css(blend(ink.pale, ink.hot, on), there * (0.3 + 0.6 * on)), Math.max(1, s * 0.022));
     // Packets, the way the data goes.
     const long = road.points.slice(1).map((p, k) => Math.hypot(p.x - road.points[k].x, p.z - road.points[k].z));
     const all = long.reduce((a, b) => a + b, 0);
@@ -151,13 +177,12 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
   });
 
   // ---- the blocks, far to near ----
-  const model = (part: Part, y: number, on: number) => {
+  const model = (part: Part, y: number) => {
     const x = part.x + 0.42;
     const z = part.z - 0.12;
-    const blue = blend(ink.blue, ink.hot, on);
-    const pale = blend(ink.pale, blend(ink.hot, [255, 235, 215], 0.45), on);
-    const deep = blend(blue, dark ? ink.ground : ink.text, dark ? 0.55 : 0.25);
-    const line = css(pale, 0.9);
+    const [blue, pale] = MADE[part.kind];
+    const deep = blend(blue, NIGHT, 0.5);
+    const line = css(IVORY, 0.35);
     const t = time;
     const kinds: Record<Kind, () => void> = {
       docs: () => {
@@ -174,17 +199,17 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
       },
       screen: () => {
         prism(round(0.22, 0.12, 0.04), x, z, y, y + 0.12, blue, deep, null);
-        prism(round(0.62, 0.05, 0.02), x, z, y + 0.12, y + 0.95, blend(blue, deep, 0.5), deep, line);
+        prism(round(0.62, 0.05, 0.02), x, z, y + 0.12, y + 0.95, IVORY, NIGHT, null);
         const at = (a: number, b: number) => eye(x + a, y + b, z + 0.055);
         const bar = (a: number, b: number, w: number, colour: RGB) => {
           trace([at(a, b), at(a + w, b), at(a + w, b - 0.1), at(a, b - 0.1)]);
           c.fillStyle = css(colour);
           c.fill();
         };
-        bar(-0.5, 0.84, 0.55, pale);
+        bar(-0.5, 0.84, 0.55, IVORY);
         bar(-0.12, 0.66, 0.62, blue);
-        bar(-0.5, 0.48, 0.75, pale);
-        bar(-0.5, 0.32, 0.2 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.6)), pale);
+        bar(-0.5, 0.48, 0.75, IVORY);
+        bar(-0.5, 0.32, 0.2 + 0.45 * (0.5 + 0.5 * Math.sin(t * 1.6)), [255, 138, 61]);
       },
       store: () => {
         for (let i = 0; i < 3; i++) prism(DISC, x, z, y + 0.03 + i * 0.27, y + 0.24 + i * 0.27, i === 2 ? pale : blue, deep, line);
@@ -193,19 +218,19 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
       mind: () => {
         ball(BALL, 0.44, 0.7);
         dot(eye(x, y + 0.6, z), 0.13, css(pale));
-        if (dark) dot(eye(x, y + 0.6, z), 0.3, css(blue, 0.25));
+        dot(eye(x, y + 0.6, z), 0.3, css(blue, 0.25));
       },
       words: () => {
         // Word tiles; the ones that match stand up.
         for (let r = 0; r < 3; r++)
           for (let k = 0; k < 4; k++) {
             const hit = (r * 4 + k) % 5 === 1;
-            prism(round(0.12, 0.09, 0.03), x - 0.45 + k * 0.3, z - 0.28 + r * 0.28, y, y + (hit ? 0.42 : 0.1), hit ? pale : blue, deep, hit ? line : null);
+            prism(round(0.12, 0.09, 0.03), x - 0.45 + k * 0.3, z - 0.28 + r * 0.28, y, y + (hit ? 0.42 : 0.1), hit ? pale : blue, hit ? blend(pale, NIGHT, 0.35) : deep, null);
           }
       },
       bars: () => {
         // A ranking, tallest first.
-        [0.95, 0.72, 0.54, 0.36].forEach((h, i) => prism(round(0.12, 0.2, 0.04), x - 0.48 + i * 0.32, z, y, y + h, i ? blue : pale, deep, line));
+        [0.95, 0.72, 0.54, 0.36].forEach((h, i) => prism(round(0.12, 0.2, 0.04), x - 0.48 + i * 0.32, z, y, y + h, i ? blue : pale, blend(i ? blue : pale, NIGHT, 0.4), line));
       },
       fork: () => {
         prism(disc(0.16, 12), x, z, y, y + 0.5, blue, deep, null);
@@ -238,7 +263,7 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
           for (let k = 0; k < 4; k++) {
             const f = (((k / 4 + t * (0.12 + r * 0.05)) % 1) + 1) % 1;
             const size = Math.min(1, f * 6, (1 - f) * 6);
-            if (size > 0.05) prism(round(0.1 * size, 0.09 * size, 0.02 * size), x - 0.55 + f * 1.1, z - 0.3 + r * 0.29, y, y + 0.22 * size, r ? blue : pale, deep, null);
+            if (size > 0.05) prism(round(0.1 * size, 0.09 * size, 0.02 * size), x - 0.55 + f * 1.1, z - 0.3 + r * 0.29, y, y + 0.22 * size, r % 2 ? blue : pale, blend(r % 2 ? blue : pale, NIGHT, 0.45), null);
           }
       },
       people: () => {
@@ -269,13 +294,17 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
       c.stroke();
       spots.forEach((p, i) => dot(p, p.d < near ? 0.035 : 0.022, css(i % 6 ? blue : pale, p.d < near ? 1 : 0.5)));
     };
+    // Its shadow on the block.
+    trace(round(0.52, 0.3, 0.2).map(([a, b]) => eye(x + a + 0.06, y, z + b + 0.05)));
+    c.fillStyle = css(SHADOW, 0.3);
+    c.fill();
     kinds[part.kind]();
   };
 
   /** Lettering on the block's front face, lying in its plane. */
   const sign = (part: Part, y: number, on: number) => {
     const z = part.z + HALF_D + 0.002;
-    const left = part.x - HALF_W + 0.18;
+    const left = part.x - HALF_W + (names ? 0.12 : 0.18);
     const o = eye(left, y, z);
     const right = eye(left + 1, y, z);
     const up = eye(left, y + 0.5, z);
@@ -283,11 +312,11 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
     // One unit of the face to 100 of the text's own.
     c.transform((right.x - o.x) / 100, (right.y - o.y) / 100, (o.x - up.x) / 50, (o.y - up.y) / 50, o.x, o.y);
     c.textBaseline = "alphabetic";
-    c.fillStyle = css(ink.text);
-    c.font = `700 24px "Inter Tight", "Inter Tight Fallback", system-ui, sans-serif`;
-    c.fillText(part.label, 0, -32, 224);
-    if (part.sub) {
-      c.fillStyle = css(blend(ink.quiet, ink.hot, dark ? on : on * 0.6));
+    c.fillStyle = css(TEXT);
+    c.font = `700 ${names ? 40 : 24}px "Inter Tight", "Inter Tight Fallback", system-ui, sans-serif`;
+    c.fillText(part.label, 0, names ? -17 : -32, names ? 236 : 224);
+    if (part.sub && !names) {
+      c.fillStyle = css(blend(QUIET, [255, 170, 110], on));
       c.font = `500 15.5px "Inter", "Inter Fallback", system-ui, sans-serif`;
       c.fillText(part.sub, 0, -11.5, 224);
     }
@@ -316,9 +345,12 @@ export const paint = (c: CanvasRenderingContext2D, look: Look) => {
           c.fillRect(-p.s * 2.6, -p.s * 2.6, p.s * 5.2, p.s * 5.2);
           c.restore();
         }
-        prism(BLOCK, part.x, part.z, y, y + TALL, blend(ink.top, ink.hot, on * (dark ? 0.16 : 0.1)), ink.side, css(blend(ink.edge, ink.hot, on), 0.45 + 0.55 * on));
+        prism(BLOCK, part.x, part.z, y, y + TALL, blend(ink.top, ink.warm, on), ink.side, css(blend(ink.edge, ink.hot, on), 0.7 + 0.3 * on));
+        trace(INLAY.map(([a, b]) => eye(part.x + a, y + TALL, part.z + b)));
+        c.fillStyle = css(blend(ink.inlay, ink.warm, on * 0.75));
+        c.fill();
         sign(part, y, on);
-        model(part, y + TALL, on);
+        model(part, y + TALL);
         c.globalAlpha = 1;
       },
     };

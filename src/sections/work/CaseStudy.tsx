@@ -11,11 +11,12 @@ import { NODE_COUNT } from "../../stage/piece";
 import { canDive, setCovered, setDive, setFocus, stageState } from "../../stage/store";
 import ThemeButton from "../../components/ThemeButton";
 import { EASE, pad } from "./shared";
+import { PAGE } from "../../lib/layout";
 
 // The page's order, then the case studies it doesn't show (their links still work).
 const ORDER = [...new Set([...FEATURED_TITLES, ...Object.keys(caseStudies)])].filter((t) => caseStudies[t]);
 
-const HOME_TITLE = "Rohan Mukka · AI/ML Engineer";
+const HOME_TITLE = "Rohan Mukka · Software Engineer";
 
 export const hasCaseStudy = (title: string) => title in caseStudies;
 
@@ -142,7 +143,7 @@ const CaseStudy = () => {
           aria-label={`${project.title} case study`}
           tabIndex={-1}
           data-lenis-prevent
-          className="fixed inset-0 z-[80] overflow-y-auto overscroll-contain bg-background text-primary-text outline-none"
+          className="fixed inset-0 z-[80] overflow-y-auto overscroll-contain backdrop text-primary-text outline-none"
           // The page opens out of the middle of the frame, where the dived-
           // into node's glow is, and closes back into it.
           initial={{ clipPath: "circle(0% at 50% 50%)" }}
@@ -156,7 +157,7 @@ const CaseStudy = () => {
           }}
         >
           <div className="sticky top-0 z-20 bg-background border-b border-primary-text/10">
-            <div className="max-w-[120rem] mx-auto px-6 md:px-14 h-16 flex items-center justify-between gap-4">
+            <div className={`${PAGE} h-16 flex items-center justify-between gap-4`}>
               <button
                 onClick={close}
                 className="flex items-center gap-2 text-sm font-semibold text-primary-text hover:text-accent transition-colors"
