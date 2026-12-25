@@ -1,7 +1,7 @@
 import { CROWDED, GATES } from "../../../../lib/gates";
 import type { Theme } from "../../../../lib/theme";
 import { beat, clamp01, smooth } from "../dots";
-import { compile, COPY, drawMesh, ink, lookAt, makeMesh, makeShadow, multiply, ortho, perspective, project, setCopies, SHADE, Shape, STAND, unit, type GL, type Mat4, type Mesh, type Vec3 } from "./gl";
+import { compile, COPY, drawMesh, ink, lookAt, makeMesh, makeShadow, multiply, ortho, perspective, project, setCopies, SHADE, Shape, sharpness, STAND, unit, type GL, type Mat4, type Mesh, type Vec3 } from "./gl";
 
 // SafeFlow's demo stadium as a model you can turn. Every seat stands for 50
 // fans, and each gate's stand is as large and as full as the demo data says.
@@ -749,7 +749,7 @@ export const mountStadium = (canvas: HTMLCanvasElement, options: Options): Stadi
   build();
   drawChairs();
   const size = () => {
-    const ratio = Math.min(2, window.devicePixelRatio || 1) * ((canvas as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
+    const ratio = sharpness(canvas);
     const w = Math.round(canvas.clientWidth * ratio);
     const h = Math.round(canvas.clientHeight * ratio);
     if (!w || (canvas.width === w && canvas.height === h)) return;

@@ -92,12 +92,20 @@ export type ChartLayout = {
 const TALLEST = Math.max(...days.genuine);
 const DEEPEST = Math.max(...days.fake);
 
+/** The chart's canvas pixels to a CSS pixel. */
+export const chartRatio = () => (typeof window === "undefined" ? 1 : Math.min(2, window.devicePixelRatio || 1));
+/** How much of its place a dot fills. */
+export const DOT = 0.8;
+const EDGE = (1 - DOT) / 2;
+/** To the nearest whole canvas pixel. */
+const snap = (v: number) => Math.round(v * chartRatio()) / chartRatio();
+
 /** Fits the tallest day above the line and the most fakes below it, with
     the dots as large as the box allows. */
 export const layOut = (at: { width: number; height: number }, per: number): ChartLayout => {
   const box = { width: at.width, height: Math.round(at.height) };
   const columnWidth = box.width / COLUMNS;
-  const gap = Math.max(4, Math.round(box.height * 0.014));
+  const gap = snap(Math.max(4, box.height * 0.014));
   let across = 1;
   let pitch = 0;
   for (let n = 1; n <= 8; n++) {
@@ -110,19 +118,20 @@ export const layOut = (at: { width: number; height: number }, per: number): Char
   }
   // Whole screen pixels between dots, where that costs little size: anything
   // else shows as a ripple across the rows.
-  const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const dpr = chartRatio();
   const whole = Math.floor(pitch * dpr) / dpr;
   if (whole > pitch * 0.9) pitch = whole;
   const deep = Math.ceil(DEEPEST / per / across) * pitch;
-  return { ...box, across, pitch, gap, line: Math.round(box.height - gap - deep), tall: Math.ceil(TALLEST / per / across) * pitch };
+  return { ...box, across, pitch, gap, line: snap(box.height - gap - deep), tall: Math.ceil(TALLEST / per / across) * pitch };
 };
 
 /** A dot's middle, from the chart box's top left. */
 export const dotAt = (l: ChartLayout, step: number, column: number, place: number, fake: boolean) => {
   const side = place % l.across;
-  const row = Math.floor(place / l.across) + 0.5;
-  // Each column starts on a whole pixel: between two its dots would blur.
-  const x = Math.round(((column + 0.5) * l.width) / COLUMNS - (l.across / 2) * l.pitch) + (side + 0.5) * l.pitch;
+  // A column's first dots start on whole screen pixels: between two they'd
+  // blur, each column differently.
+  const row = Math.floor(place / l.across) + 0.5 - EDGE;
+  const x = snap(((column + 0.5) * l.width) / COLUMNS - (l.across / 2) * l.pitch) + (side + 0.5 - EDGE) * l.pitch;
   if (step === 0) return { x, y: fake ? l.line + l.gap + row * l.pitch : l.line - row * l.pitch };
-  return { x, y: l.height - row * l.pitch };
+  return { x, y: snap(l.height - 0.5) - row * l.pitch };
 };

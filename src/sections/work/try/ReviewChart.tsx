@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, RotateCcw } from "lucide-react";
-import { COLUMNS, PHONE_SHARE, REVIEWS_PER_DOT, days, dotAt, layOut, makeDots, type ChartLayout, type Dots } from "../../../lib/reviewChart";
+import { chartRatio, COLUMNS, DOT, PHONE_SHARE, REVIEWS_PER_DOT, days, dotAt, layOut, makeDots, type ChartLayout, type Dots } from "../../../lib/reviewChart";
 import { PHONE } from "../../../lib/breakpoints";
 import { motionPaused } from "../../../lib/motion";
 import { useTheme } from "../../../lib/theme";
@@ -69,7 +69,7 @@ const ReviewChart = () => {
       const ctx = el?.getContext("2d");
       const d = dots.current;
       if (!el || !ctx || !d || !layout) return false;
-      const ratio = el.width / layout.width;
+      const ratio = chartRatio();
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, layout.width, layout.height);
       if (!seen.current) return false;
@@ -79,7 +79,7 @@ const ReviewChart = () => {
       const t = m ? clamp01((time - m.start) / m.ms) : 1;
       const to = spots.current[stepNow.current];
       const from = m && m.from >= 0 ? spots.current[m.from] : null;
-      const size = layout.pitch * 0.8;
+      const size = layout.pitch * DOT;
       const style = getComputedStyle(document.documentElement);
       for (const fake of [0, 1]) {
         ctx.fillStyle = style.getPropertyValue(fake ? "--dot-fake" : "--dot-genuine");
@@ -139,7 +139,7 @@ const ReviewChart = () => {
     const el = canvas.current;
     if (!layout || !el) return;
     const d = (dots.current ??= makeDots(per));
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const ratio = chartRatio();
     el.width = Math.round(layout.width * ratio);
     el.height = Math.round(layout.height * ratio);
     spots.current = STEPS.map((_, s) => {

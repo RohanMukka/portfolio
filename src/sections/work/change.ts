@@ -65,9 +65,12 @@ export const applyChange = (parts: Parts, index: number, place: Place, paused: b
   card.style.zIndex = `${index + 1}`;
   for (const { el, order } of rolls) {
     // The new words push the old ones out: both roll up behind the same
-    // mask, the new just behind, so neither stands on top of the other.
+    // mask, the new just behind. Further down, where one project's lines don't
+    // sit at the other's heights, the old ones are well ahead, so no line is
+    // ever read through another.
     const begins = 0.12 + order * 0.36;
-    const y = settled ? 0 : coming ? 115 * (1 - ramp(begins + 0.05, begins + 0.43, t)) : -115 * ramp(begins, begins + 0.38, t);
+    const goes = 0.12 + order * 0.16;
+    const y = settled ? 0 : coming ? 115 * (1 - ramp(begins + 0.05, begins + 0.43, t)) : -115 * ramp(goes, goes + 0.34, t);
     el.style.transform = y ? `translateY(${y}%)` : "none";
   }
 };

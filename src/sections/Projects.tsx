@@ -8,27 +8,45 @@ import CaseStudy, { hasCaseStudy } from './work/CaseStudy';
 import Explorer from './work/Explorer';
 import Leads from './work/Leads';
 import { caseStudyLink } from '../lib/caseStudyPath';
+import { PAGE } from '../lib/layout';
 
 const byTitle = (title: string) => projects.find((p) => p.title === title)!;
 const FEATURED = FEATURED_TITLES.map(byTitle);
 const LEADS = FEATURED.slice(0, LEAD_COUNT);
 const NEXT = FEATURED.slice(LEAD_COUNT);
-const REST = projects.filter((p) => !FEATURED_TITLES.includes(p.title));
+// The ones with a case study come first.
+const REST = projects.filter((p) => !FEATURED_TITLES.includes(p.title)).sort((a, b) => Number(hasCaseStudy(b.title)) - Number(hasCaseStudy(a.title)));
 
-// One project in a line: opens its case study, or its code without one.
+// One project in a line: opens its case study, or its code without one; and
+// its live demo beside that, where there is one.
 const Line = ({ project }: { project: Project }) => {
-  const link = hasCaseStudy(project.title) ? caseStudyLink(project.title) : { href: project.links.github, target: '_blank', rel: 'noopener noreferrer' };
+  const study = hasCaseStudy(project.title);
+  const link = study ? caseStudyLink(project.title) : { href: project.links.github, target: '_blank', rel: 'noopener noreferrer' };
   return (
-    <li className="border-b border-primary-text/10">
-      <a {...link} className="group w-full flex items-center justify-between gap-6 py-5 text-left">
+    <li className="flex items-center gap-8 border-b border-primary-text/10">
+      <a {...link} className="group min-w-0 flex-1 flex items-center justify-between gap-6 py-5 text-left">
         <span className="min-w-0">
           <span className="block font-display font-bold text-xl md:text-2xl tracking-[-0.03em] text-primary-text group-hover:text-accent transition-colors">
             {project.title}
           </span>
           <span className="block mt-1 text-sm md:text-base text-primary-secondary">{diagrams[project.title]?.fact ?? project.tagline}</span>
         </span>
-        <ArrowUpRight size={20} className="shrink-0 text-primary-text transition-transform duration-300 group-hover:rotate-45 group-hover:text-accent" />
+        <span className="shrink-0 flex items-center gap-3 text-primary-text group-hover:text-accent transition-colors">
+          <span className="hud">{study ? 'Case study' : 'Code'}</span>
+          <ArrowUpRight size={20} className="transition-transform duration-300 group-hover:rotate-45" />
+        </span>
       </a>
+      {project.links.demo && (
+        <a
+          href={project.links.demo}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="group shrink-0 flex items-center gap-3 py-3 text-accent"
+        >
+          <span className="hud">Demo<span className="sr-only"> of {project.title}</span></span>
+          <ArrowUpRight size={20} className="transition-transform duration-300 group-hover:rotate-45" />
+        </a>
+      )}
     </li>
   );
 };
@@ -38,7 +56,7 @@ const Projects = () => {
 
   return (
     <section id="projects" data-chapter="work" className="pt-20 md:pt-24 pb-20 md:pb-28">
-      <div className="max-w-[120rem] mx-auto px-6 md:px-14">
+      <div className={PAGE}>
         <div className="relative">
           <LiteStill shape="network" className="hidden lg:block absolute right-0 -top-14 w-[22rem]" />
           <SectionHeader index="01" label="Work" title={'Selected *work*'} />
@@ -46,9 +64,10 @@ const Projects = () => {
         <Leads projects={LEADS} />
 
         <div id="more-work" className="pt-14 md:pt-20">
-          <h3 className="hud text-primary-secondary">Also built</h3>
+          <h3 data-stage-safe className="w-fit hud text-primary-secondary">Also built</h3>
           <Explorer projects={NEXT} firstNode={LEAD_COUNT} />
-          <div className="lg:w-[58%]" data-stage-safe>
+          {/* Narrow enough that the network's names stay clear of it. */}
+          <div className="lg:w-1/2" data-stage-safe>
             {all && (
               <ul className="mt-8 border-t border-primary-text/10">
                 {REST.map((project) => (

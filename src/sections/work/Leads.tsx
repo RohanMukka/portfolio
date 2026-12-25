@@ -27,8 +27,14 @@ const STOP_VH = 190;
 // However fast the wheel, a change takes about this long to land.
 const LANDS_S = 1;
 // Stop scrolling part way through a change and, this much later, it finishes
-// by itself. Only the drawing moves, never the page.
-const STOPPED_MS = 250;
+// by itself, the way it was going: turning back after it has begun looks like
+// a fault. Only one that hasn't got to the words yet (BEGUN) goes back. Only
+// the drawing moves, never the page.
+const STOPPED_MS = 120;
+// The last of a smooth scroll creeps along for half a second; slower than this,
+// in pixels an event, the visitor has stopped.
+const CREEP_PX = 5;
+const BEGUN = 0.12;
 // How far the boxes lean toward the pointer, in degrees.
 const LEAN = 4;
 
@@ -185,6 +191,7 @@ const Pinned = ({ projects }: { projects: Project[] }) => {
   const ref = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const parts = useRef<Parts[]>([]);
+  const fills = useRef<(HTMLSpanElement | null)[]>([]);
   const last = projects.length - 1;
   // Where the change is drawn (a project's number, and how far on to the next)
   // and the frame that is bringing it to where the page has scrolled.
@@ -205,6 +212,19 @@ const Pinned = ({ projects }: { projects: Project[] }) => {
       setFocus(-1);
     };
   }, [projects.length]);
+
+  // The page holds still while a project is read, so its button fills with
+  // the scroll: the wheel always moves something.
+  const fill = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { top, height } = el.getBoundingClientRect();
+    const p = -top / (height - window.innerHeight);
+    const edge = (i: number) => (i < 0 ? 0 : i >= last ? 1 : TOUR_RUN[0] + ((i + 0.5) / last) * (TOUR_RUN[1] - TOUR_RUN[0]));
+    fills.current.forEach((bar, i) => {
+      if (bar) bar.style.transform = `scaleX(${Math.min(1, Math.max(0, (p - edge(i - 1)) / (edge(i) - edge(i - 1)))).toFixed(4)})`;
+    });
+  }, [last]);
 
   // Where the page has scrolled to, as `shown` counts it; null out of sight.
   const scrolled = useCallback(() => {
@@ -270,20 +290,25 @@ const Pinned = ({ projects }: { projects: Project[] }) => {
     };
     line();
     place();
+    fill();
     let gone = false;
     document.fonts.ready.then(() => !gone && line());
     const resized = () => {
       setRoom(window.innerHeight - 150);
       line();
       place();
+      fill();
     };
     let before = scrolled();
+    let onward = true;
     let timer = 0;
+    let beforeY = window.scrollY;
     const stopped = () => {
+      timer = 0;
       const now = scrolled();
       if (now === null || Number.isInteger(now)) return;
       // At either end it's the box that stays, not the empty stage.
-      landing.current = Math.min(last, Math.max(0, Math.round(now)));
+      landing.current = Math.min(last, Math.max(0, onward ? Math.ceil(now - BEGUN) : Math.floor(now + BEGUN)));
       place();
     };
     const onScroll = () => {
@@ -292,10 +317,16 @@ const Pinned = ({ projects }: { projects: Project[] }) => {
       // the page to catch up; scrolling away, it follows again from there.
       const held = landing.current;
       if (now !== null && before !== null && held !== null && now !== before && (held - now) * (now - before) <= 0) landing.current = null;
+      if (now !== null && before !== null && now !== before) onward = now > before;
       before = now;
-      clearTimeout(timer);
-      if (now !== null) timer = window.setTimeout(stopped, STOPPED_MS);
+      const creeps = Math.abs(window.scrollY - beforeY) < CREEP_PX;
+      beforeY = window.scrollY;
+      if (!creeps || !timer || now === null) {
+        clearTimeout(timer);
+        timer = now !== null ? window.setTimeout(stopped, STOPPED_MS) : 0;
+      }
       place();
+      if (now !== null) fill();
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", resized);
@@ -307,7 +338,7 @@ const Pinned = ({ projects }: { projects: Project[] }) => {
       cancelAnimationFrame(follow.current.frame);
       follow.current.frame = 0;
     };
-  }, [place, scrolled, last]);
+  }, [place, fill, scrolled, last]);
 
   // The box in place leans toward the pointer, with a light on its edge.
   useEffect(() => {
@@ -367,11 +398,21 @@ const Pinned = ({ projects }: { projects: Project[] }) => {
                 type="button"
                 onClick={() => jumpTo(i)}
                 aria-current={i === active ? "true" : undefined}
-                className={`min-h-10 px-4 rounded-full border text-sm font-semibold transition-colors ${
+                className={`relative overflow-hidden min-h-10 px-4 rounded-full border text-sm font-semibold transition-colors ${
                   i === active ? "bg-background border-accent text-primary-text" : "bg-background border-primary-text/15 text-primary-secondary hover:text-primary-text hover:border-primary-text/40"
                 }`}
               >
-                <span className="text-accent tabular-nums">{pad(i + 1)}</span> {project.title}
+                <span
+                  ref={(el) => {
+                    fills.current[i] = el;
+                  }}
+                  className="absolute inset-0 bg-accent/20 origin-left"
+                  style={{ transform: "scaleX(0)" }}
+                  aria-hidden="true"
+                />
+                <span className="relative">
+                  <span className="text-accent tabular-nums">{pad(i + 1)}</span> {project.title}
+                </span>
               </button>
             ))}
           </div>

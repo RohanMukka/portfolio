@@ -1,7 +1,7 @@
 import { ask, marked, PAGES, type Answer } from "../../../../lib/ask";
 import type { Theme } from "../../../../lib/theme";
 import { beat, clamp01 } from "../dots";
-import { compile, ink, lookAt, makeShadow, multiply, ortho, perspective, project, SHADE, unit, type GL, type Mat4, type Vec3 } from "./gl";
+import { compile, ink, lookAt, makeShadow, multiply, ortho, perspective, project, SHADE, sharpness, unit, type GL, type Mat4, type Vec3 } from "./gl";
 
 export { ask, marked, PAGES };
 export type { Answer };
@@ -30,7 +30,8 @@ const printer = () => {
   const sans = face("sans");
   const display = face("display");
   const serif = face("serif");
-  const M = 44;
+  const M = 40;
+  const ROOM = TEX_W - M * 2;
 
   return (p: number, passage: number | null, looked: string[]) => {
     const page = PAGES[p];
@@ -39,27 +40,24 @@ const printer = () => {
     ctx.fillRect(0, 0, TEX_W, TEX_H);
     ctx.globalCompositeOperation = "lighter";
     ctx.textBaseline = "alphabetic";
-    let size = 58;
+    let size = 78;
     do ctx.font = `700 ${(size -= 2)}px ${display}`;
-    while (ctx.measureText(page.title).width > TEX_W - M * 2);
+    while (ctx.measureText(page.title).width > ROOM);
     ctx.fillStyle = "#f00";
-    ctx.fillText(page.title, M, 92);
-    size = 33;
+    ctx.fillText(page.title, M - 2, 98);
+    size = 45;
     do ctx.font = `italic 400 ${--size}px ${serif}`;
-    while (ctx.measureText(page.tagline).width > TEX_W - M * 2);
+    while (ctx.measureText(page.tagline).width > ROOM);
     ctx.fillStyle = "#0f0";
-    ctx.fillText(page.tagline, M, 134);
+    ctx.fillText(page.tagline, M, 148);
 
     // The passage that matched is always on the page, first.
     const list = page.passages.map((text, i) => ({ text, on: i === passage }));
     if (passage !== null) list.unshift(...list.splice(passage, 1));
-    let y = 192;
-    const LINE = 33;
+    let y = 208;
+    size = 0;
     for (const { text, on } of list) {
-      ctx.font = `${on ? 600 : 400} 23px ${sans}`;
       const pieces = marked(text, on ? looked : []);
-      const spans: { x: number; y: number; w: number; hit: boolean; text: string }[] = [];
-      let x = M;
       // Whole words to a line, though only a part of one may be marked.
       const words: (typeof pieces)[] = [[]];
       for (const { text: t, hit } of pieces)
@@ -67,32 +65,43 @@ const printer = () => {
           words.at(-1)!.push({ text: part, hit });
           if (/\s$/.test(part)) words.push([]);
         }
-      for (const word of words) {
-        if (x > M && x + ctx.measureText(word.map((q) => q.text).join("").trimEnd()).width > TEX_W - M) {
-          x = M;
-          y += LINE;
+      const set = (px: number) => {
+        ctx.font = `${on ? 600 : 500} ${px}px ${sans}`;
+        const spans: { x: number; y: number; w: number; hit: boolean; text: string }[] = [];
+        let [x, line] = [M, y];
+        for (const word of words) {
+          if (x > M && x + ctx.measureText(word.map((q) => q.text).join("").trimEnd()).width > TEX_W - M) {
+            x = M;
+            line += px * 1.36;
+          }
+          for (const q of word) {
+            const w = ctx.measureText(q.text).width;
+            spans.push({ x, y: line, w, ...q });
+            x += w;
+          }
         }
-        if (y > TEX_H - 36) break;
-        for (const q of word) {
-          const w = ctx.measureText(q.text).width;
-          spans.push({ x, y, w, ...q });
-          x += w;
-        }
-      }
-      const hits = spans.filter((s) => s.hit);
+        return { spans, end: line };
+      };
+      // As large as the page allows; the first is always there, the rest
+      // only if they fit at a size worth reading.
+      const first = !size;
+      size ||= 35;
+      let laid = set(size);
+      while (size > (first ? 20 : 25) && laid.end > TEX_H - M) laid = set((size -= 2));
+      if (laid.end > TEX_H - M) break;
+      const hits = laid.spans.filter((s) => s.hit);
       hits.forEach((s, i) => {
         const ramp = ctx.createLinearGradient(s.x - 5, 0, s.x + s.w + 5, 0);
         const at = (k: number) => `rgb(0 0 ${Math.round((0.15 + (0.85 * (i + k)) / hits.length) * 255)})`;
         ramp.addColorStop(0, at(0));
         ramp.addColorStop(1, at(1));
         ctx.fillStyle = ramp;
-        ctx.fillRect(s.x - 5, s.y - 22, s.w + 10, 30);
+        ctx.fillRect(s.x - 5, s.y - size * 0.95, s.w + 10, size * 1.28);
       });
-      // Everything else on a marked page is quieter.
-      ctx.fillStyle = on || passage === null ? "#d00" : "#700";
-      for (const s of spans) ctx.fillText(s.text, s.x, s.y);
-      y += LINE * 1.5;
-      if (y > TEX_H - 60) break;
+      // Everything else on a marked page is a little quieter.
+      ctx.fillStyle = on || passage === null ? "#f00" : "#c00";
+      for (const s of laid.spans) ctx.fillText(s.text, s.x, s.y);
+      y = laid.end + size * 1.95;
     }
     return canvas;
   };
@@ -116,16 +125,17 @@ void main(){
 const FRAGMENT = `${SHADE}
 precision highp sampler2DArray;
 in vec3 vAt, vNormal; in vec2 vOn; in vec4 vLit; out vec4 oInk;
-uniform sampler2DArray uPrint; uniform float uPage, uMark, uDim, uNight, uHover; uniform vec3 uSun, uPaper, uText, uAccent, uShadeInk, uSweep; uniform vec2 uSoft;
+uniform sampler2DArray uPrint; uniform float uPage, uMark, uDim, uNight, uHover; uniform vec3 uSun, uPaper, uText, uAccent, uTagline, uShadeInk, uSweep; uniform vec2 uSoft;
 void main(){
   vec3 n=normalize(vNormal); bool front=gl_FrontFacing; if(!front) n=-n;
   float f=max(0.,dot(n,uSun)); float s=f>0.?lit(vLit,f):0.;
   vec3 c=uPaper;
   if(front){
-    vec3 print=texture(uPrint, vec3(vOn,uPage)).rgb;
+    vec3 print=texture(uPrint, vec3(vOn,uPage), -.5).rgb;
     float marker=smoothstep(.06,.12,print.b)*(1.-smoothstep(uMark-.03,uMark,print.b));
     c=mix(c, uAccent*1.25+.12, marker*.82);
-    c=mix(c, uText, print.r); c=mix(c, uAccent*.8, print.g*.95);
+    // Mixed as the eye sees it: mixed as light, small print comes out pale.
+    c=sqrt(c); c=mix(c, sqrt(uText), print.r); c=mix(c, sqrt(uTagline), print.g); c*=c;
   }
   vec3 light=mix(uShadeInk, vec3(1.), .46+.62*f*s);
   c*=light;
@@ -157,7 +167,7 @@ const waits = (i: number, n: number, dim: number): Spot => {
   const r = back ? 5.2 : 4.3;
   return { x: Math.sin(a) * r * 0.88, y: back ? 1.3 : 0.02, z: 1.9 - Math.cos(a) * r, yaw: -a * 0.8, pitch: back ? 0.06 : -0.02, roll: (beat(i, 6) - 0.5) * 0.09, size: 0.98, dim, bend: 0.22 };
 };
-const FIRST: Spot = { x: 0, y: 0.47, z: 2.35, yaw: 0, pitch: -0.05, roll: 0, size: 1.72, dim: 0, bend: 0.08 };
+const FIRST: Spot = { x: 0, y: 0.6, z: 2.35, yaw: 0, pitch: -0.05, roll: 0, size: 1.9, dim: 0, bend: 0.08 };
 const beside = (side: number): Spot => ({ x: side * 1.98, y: 0.2, z: 1.0, yaw: -side * 0.42, pitch: -0.03, roll: -side * 0.03, size: 1.12, dim: 0.12, bend: 0.18 });
 
 const stand = (s: Spot): Mat4 => {
@@ -172,9 +182,9 @@ const stand = (s: Spot): Mat4 => {
   ]);
 };
 
-const LOOKS: Record<Theme, { paper: string; text: string; accent: string; shade: string; glow: Vec3; deep: number }> = {
-  dark: { paper: "#f1efe9", text: "#0d1c4d", accent: "#ff8a3d", shade: "#26346b", glow: [0.1, 0.17, 0.46], deep: 0.6 },
-  light: { paper: "#ffffff", text: "#002366", accent: "#e8712c", shade: "#a9b2d0", glow: [0, 0, 0], deep: 0.3 },
+const LOOKS: Record<Theme, { paper: string; text: string; accent: string; tagline: string; shade: string; glow: Vec3; deep: number }> = {
+  dark: { paper: "#f1efe9", text: "#0d1c4d", accent: "#ff8a3d", tagline: "#b3430c", shade: "#26346b", glow: [0.1, 0.17, 0.46], deep: 0.6 },
+  light: { paper: "#ffffff", text: "#002366", accent: "#e8712c", tagline: "#b3430c", shade: "#a9b2d0", glow: [0, 0, 0], deep: 0.3 },
 };
 
 export type Library = {
@@ -405,6 +415,7 @@ export const mountLibrary = async (canvas: HTMLCanvasElement, options: Options):
     gl.uniform3fv(paper.at("uPaper"), tint(look.paper));
     gl.uniform3fv(paper.at("uText"), tint(look.text));
     gl.uniform3fv(paper.at("uAccent"), tint(look.accent));
+    gl.uniform3fv(paper.at("uTagline"), tint(look.tagline));
     gl.uniform3fv(paper.at("uShadeInk"), tint(look.shade));
     const pass = clamp01((clock - trip * 0.45) / 0.7);
     gl.uniform3f(paper.at("uSweep"), -4.5 + pass * 9, marking && pass > 0 && pass < 1 ? 1 : 0, 0);
@@ -511,7 +522,7 @@ export const mountLibrary = async (canvas: HTMLCanvasElement, options: Options):
   canvas.addEventListener("click", onClick);
 
   const size = () => {
-    const ratio = Math.min(2, window.devicePixelRatio || 1) * ((canvas as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
+    const ratio = sharpness(canvas);
     const w = Math.round(canvas.clientWidth * ratio);
     const h = Math.round(canvas.clientHeight * ratio);
     if (!w || (canvas.width === w && canvas.height === h)) return;

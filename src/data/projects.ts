@@ -24,7 +24,7 @@ export interface Project {
 export const projects: Project[] = [
   {
     title: 'BEneFIT',
-    tagline: 'Stake Your Success, Own Your Fitness.',
+    tagline: 'Stake ETH on a fitness goal, meet it to get it back',
     description: 'Stake ETH on a fitness goal and earn it back by meeting it: solo lock-and-release or group redistribution, enforced by smart contracts, with activity checked through APIs.',
     tags: ['Ethereum', 'Solidity', 'Hardhat', 'React'],
     category: 'Blockchain',
@@ -42,7 +42,7 @@ export const projects: Project[] = [
   },
   {
     title: 'Diagnostic AI',
-    tagline: 'Rules First, Learning After',
+    tagline: 'Medical rules first, a learned model when they can\'t decide',
     description: 'Medical diagnosis that tries OWL ontology and SWRL rules first and falls back to a decision-tree classifier when they are inconclusive.',
     tags: ['Python', 'OWL', 'SWRL', 'scikit-learn'],
     category: 'Research',
@@ -51,7 +51,7 @@ export const projects: Project[] = [
   },
   {
     title: 'FitPrep',
-    tagline: 'Plan. Eat. Lift.',
+    tagline: 'A 7-day plan from the foods you already have',
     description: 'A 7-day meal and workout plan built from the foods you already have, typed or spoken, with per-meal macros and charts.',
     tags: ['React', 'JavaScript', 'Chart.js'],
     category: 'Web',
@@ -66,7 +66,7 @@ export const projects: Project[] = [
   },
   {
     title: 'IPMS',
-    tagline: 'Internship Program Management',
+    tagline: 'OU\'s internship management system, built as a team',
     description: "OU's internship program management system, built as a team. I built the request, tracking and evaluation modules, with automated supervisor and coordinator approvals and reminders.",
     tags: ['React', 'Node.js', 'MongoDB'],
     category: 'System',
@@ -75,7 +75,7 @@ export const projects: Project[] = [
   },
   {
     title: 'JAI',
-    tagline: 'Job Application Intelligence',
+    tagline: 'Rewrites your résumé for each job description',
     description: 'A Chrome extension and Next.js dashboard that rewrites your LaTeX résumé for each job description with Gemini, compiles it in Overleaf and autofills the application.',
     tags: ['TypeScript', 'Next.js', 'Gemini', 'MongoDB'],
     category: 'ML',
@@ -84,7 +84,7 @@ export const projects: Project[] = [
   },
   {
     title: 'Emotion Recognition',
-    tagline: 'Four Emotions from EEG',
+    tagline: 'Four emotions read from EEG',
     description: 'Classifies four emotions from EEG (GAMEEMO: 28 subjects, 14 channels at 128 Hz) by fusing a random forest on band power with a CNN on the raw signal: about 90% on a random split. Testing it on people it has never seen is next.',
     tags: ['Python', 'CNN', 'Random Forest', 'MNE'],
     category: 'Research',
@@ -93,7 +93,7 @@ export const projects: Project[] = [
   },
   {
     title: 'FeeAutomation',
-    tagline: 'Academic Fees, Paid Online',
+    tagline: 'Student fees, paid through Stripe',
     description: 'Students see their fee breakdown, pay through Stripe and download receipts; admins manage fee structures, track payments and run reports.',
     tags: ['React', 'Express', 'MySQL', 'Stripe'],
     category: 'Web',
@@ -102,7 +102,7 @@ export const projects: Project[] = [
   },
   {
     title: 'Patient Assistant DB',
-    tagline: 'Healthcare Networking',
+    tagline: 'A database and Java client for a patient network',
     description: 'A relational database and Java client for a patient assistance network: clients, volunteers, employees and donors as roles of one Person table, with teams, donations and reports.',
     tags: ['Java', 'JDBC', 'SQL Server'],
     category: 'System',

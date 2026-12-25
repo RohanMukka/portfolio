@@ -14,8 +14,8 @@ import { useHideTags } from "./try/shared";
 
 const Detail = ({ project }: { project: Project }) => (
   <>
-    <div className="aspect-[4/3] lg:aspect-auto lg:h-[min(44vh,26rem)] flex items-center justify-center rounded-2xl overflow-hidden border border-primary-text/10 bg-bg-elevated [&>svg]:max-h-full">
-      <ProjectVisual project={project} brief />
+    <div className="aspect-[4/3] lg:aspect-auto lg:h-[min(44vh,26rem)] flex items-center justify-center rounded-2xl overflow-hidden border border-primary-text/10 backdrop">
+      <ProjectVisual project={project} />
     </div>
     <p className="mt-5 text-base text-primary-secondary leading-relaxed">{project.description}</p>
     <div className="mt-4">
@@ -37,7 +37,7 @@ const Detail = ({ project }: { project: Project }) => (
 );
 
 // The next few projects in one place: point at, focus or tap a name and the
-// panel beside it shows that project running, or how it's built. Below lg
+// panel beside it shows how that project is built. Below lg
 // each opens under its own name instead. `firstNode` is the first one's
 // place in the 3D network.
 const Explorer = ({ projects, firstNode }: { projects: Project[]; firstNode: number }) => {

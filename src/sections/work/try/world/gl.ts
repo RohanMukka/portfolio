@@ -101,6 +101,13 @@ export class Shape {
 
 // ---- drawing ----
 
+/** Canvas pixels to a CSS pixel. Twice over on an ordinary screen: at one dot
+    a pixel small print is mush and thin edges are stairs. */
+export const sharpness = (canvas: HTMLCanvasElement) => {
+  const screen = window.devicePixelRatio || 1;
+  return (screen < 1.75 ? screen * 2 : Math.min(3, screen)) * ((canvas as { currentCSSZoom?: number }).currentCSSZoom ?? 1);
+};
+
 export type GL = WebGL2RenderingContext;
 
 export const compile = (gl: GL, vertex: string, fragment: string) => {
