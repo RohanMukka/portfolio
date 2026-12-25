@@ -35,7 +35,7 @@ const Crosshair = ({ area, lineClassName = "bg-primary-text/15", labelClassName 
 
   return (
     <div
-      className={`absolute inset-0 z-10 pointer-events-none hidden md:block transition-opacity duration-300 ${pos.on ? "opacity-100" : "opacity-0"}`}
+      className={`absolute inset-0 z-10 overflow-hidden pointer-events-none hidden md:block transition-opacity duration-300 ${pos.on ? "opacity-100" : "opacity-0"}`}
       aria-hidden="true"
     >
       <motion.div className={`absolute top-0 bottom-0 w-px ${lineClassName}`} style={{ x: sx }} />

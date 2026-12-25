@@ -47,6 +47,11 @@ const Letter = ({ glyph, progress, start, accentClassName }: {
   );
 };
 
+// Room under the line for the tails of g and y. And a layer of its own: Safari's
+// engine otherwise keeps to the size the line had while its last letters were
+// still down, and cuts the title off at the side.
+const LINE = { paddingBottom: "0.14em", marginBottom: "-0.14em", willChange: "transform" };
+
 // A title's lines, each letter rising into place as `progress` goes 0 -> 1.
 // "\n" breaks a line; *stars* set words in the accent serif. Each line clips
 // only top and bottom (the mask the letters rise from behind): with tight
@@ -63,7 +68,7 @@ export const RevealLines = ({ title, progress, accentClassName = "text-accent" }
   return (
     <>
       {lines.map((line, li) => (
-        <span key={li} className="block overflow-y-clip pb-[0.08em] -mb-[0.08em]" aria-hidden="true">
+        <span key={li} className="block overflow-y-clip" style={LINE} aria-hidden="true">
           {line.map((glyph, gi) => {
             const start = (n++ / Math.max(1, total)) * 0.65;
             return (

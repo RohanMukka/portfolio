@@ -65,9 +65,10 @@ const App = () => {
         )}
         <Navbar isScrolled={isScrolled} />
 
-        {/* overflow-x-clip, not -hidden: hidden makes <main> a scroll container,
-            which silently breaks position: sticky (About's intro) inside it. */}
-        <main className="relative w-full overflow-x-clip">
+        {/* No overflow-x-clip here: the body already hides what sticks out
+            sideways, and in Safari's engine a clip on <main> let the 3D stage
+            paint over the words in About and beside "Also built". */}
+        <main className="relative w-full">
           <Hero />
           <Projects />
           <About />

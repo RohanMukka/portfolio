@@ -105,7 +105,9 @@ const About = ({ project, index, pinned = false }: { project: Project; index: nu
   );
 };
 
-// In normal flow a box tilts up into place as it scrolls in.
+// In normal flow a box tilts up into place as it scrolls in. The perspective
+// is a long one: a short one blew a tall box's near edge up past a phone's
+// screen, and the whole page got wider with it.
 const TiltIn = ({ children }: { children: React.ReactNode }) => {
   const ref = useRef<HTMLDivElement>(null);
   const still = useMotionPaused();
@@ -115,7 +117,7 @@ const TiltIn = ({ children }: { children: React.ReactNode }) => {
   const scale = useTransform(scrollYProgress, [0, 1], [0.86, 1]);
   return (
     <div ref={ref} className="relative z-20 mt-10 lg:mt-0 lg:col-span-6">
-      {still ? <Rise>{children}</Rise> : <motion.div style={{ rotateX, y, scale, transformPerspective: 1000, transformOrigin: "50% 0%" }}>{children}</motion.div>}
+      {still ? <Rise>{children}</Rise> : <motion.div style={{ rotateX, y, scale, transformPerspective: 3600, transformOrigin: "50% 0%" }}>{children}</motion.div>}
     </div>
   );
 };
