@@ -62,11 +62,18 @@ export type Drawn = {
   markUp?: number;
   /** Things on the page he's behind: he doesn't show where they are. */
   behind?: Box[];
+  /** Everything on the page is in front of him, but not the stage. */
+  under?: boolean;
   /** He shows only inside this: a window, a door, a card. */
   within?: Box | null;
   /** The side of his canvas in CSS pixels, if a prop needs more than 360.
       Up to 560, and for as short a time as will do. */
   room?: number;
+  /** How much light reaches him from the points he's over (0 to 1). */
+  glow?: number;
+  /** Placed by his hips, but his feet are put exactly where they go: his legs
+      don't swing by themselves, and he gives in his knees and not all over. */
+  planted?: boolean;
   /** 0 to 1, how far his limbs hang by their own weight and not the pose. */
   limp?: number;
   /** Nothing changes without new input: stop drawing. */
@@ -263,6 +270,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     f.size(side, d.height);
     f.set(d.pose);
     f.squash(d.squash ?? 1);
+    f.glow((d.x / innerWidth - 0.5) / 0.9 + 0.5, d.glow ?? 0);
     f.face(d.face ?? "calm");
     f.turn(d.yaw, d.pitch, d.roll);
     const place = () => {
@@ -276,7 +284,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     nodSide += (nod.side - nodSide) * k;
     f.nod(nodUp, nodSide, nod.up, nod.side);
     at = place();
-    const swinging = f.weigh(still() ? 0 : dt, at.x / d.height, at.y / d.height, { legs: d.anchor === "feet" ? "stand" : d.anchor === "seat" ? "sit" : undefined, hanging: d.anchor === "grip", limp: d.limp, held: d.pin?.at });
+    const swinging = f.weigh(still() ? 0 : dt, at.x / d.height, at.y / d.height, { planted: d.planted, legs: d.anchor === "feet" || d.planted ? "stand" : d.anchor === "seat" ? "sit" : undefined, hanging: d.anchor === "grip", limp: d.limp, held: d.pin?.at });
     at = place();
     f.props((d.props ?? []).map((p): PropUse => (p.at === "page" ? { ...p, at: "world", offset: [(p.offset[0] - at.x) / d.height, (at.y - p.offset[1]) / d.height, p.offset[2]] } : p)));
     f.draw();
@@ -286,6 +294,7 @@ export const startRunner = (layer: HTMLElement, travel: Travel | null = null) =>
     const top = whole(at.y - side / 2);
     f.canvas.style.transform = `translate3d(${left}px,${top}px,0)`;
     f.canvas.style.display = "";
+    layer.style.zIndex = d.under ? "-1" : "";
     onPage = true;
     body = { x: at.x, y: at.y, height: d.height };
     last = d;

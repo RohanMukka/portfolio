@@ -8,14 +8,18 @@ import { stageState } from "../stage/store";
 import { tellRunner } from "./events";
 
 // Where Runner lives: a fixed layer over the page and under the top menu.
-// Nothing of his loads until the hero's intro has finished and the browser
-// has time to spare, and nothing at all without a graphics card (the footer
-// keeps its own still picture of him).
+// His files come in while the hero opens and he's made as the name comes
+// together; nothing of his loads without a graphics card (the footer keeps
+// its own still picture of him).
 const scenes = import.meta.glob<{ default: import("./director").Scene }>("./scenes/*.ts");
 // The ways from one section to the next, if there are any.
 const travels = import.meta.glob<{ default: import("./director").Travel }>("./travel.ts");
 /** Later than this after the intro, he'd be walking in on someone reading. */
 const LATE_MS = 6000;
+/** After the hero opens: his files, then making him, which would hold up the
+    points while they still fly. */
+const FETCH_MS = 300;
+const MAKE_MS = 1900;
 
 const RunnerLayer = () => {
   const layer = useRef<HTMLDivElement>(null);
@@ -29,14 +33,15 @@ const RunnerLayer = () => {
     let gone = false;
     let timer = 0;
 
-    const begin = async () => {
-      const [{ startRunner, registerScene, onlyScene }, { loadModel }, [travel], ...found] = await Promise.all([
+    const fetchHim = () =>
+      Promise.all([
         import("./director"),
-        import("./model"),
         Promise.all(Object.values(travels).map((load) => load())),
-        ...Object.values(scenes).map((load) => load()),
+        Promise.all(Object.values(scenes).map((load) => load())),
+        import("./model").then(({ loadModel }) => loadModel()),
+        import("./figure"),
       ]);
-      await loadModel();
+    const begin = ([{ startRunner, registerScene, onlyScene }, [travel], found]: Awaited<ReturnType<typeof fetchHim>>) => {
       if (gone) return;
       const late = performance.now() - stageState.openedAt - INTRO_OPEN.duration * 1000 > LATE_MS;
       const offs = found.map((m) => m.default).filter((s) => s.id !== "hero" || !late || onlyScene() === "hero").map(registerScene);
@@ -47,15 +52,20 @@ const RunnerLayer = () => {
         offs.forEach((off) => off());
       };
     };
+    const after = (ms: number) => new Promise<void>((done) => (timer = window.setTimeout(done, Math.max(0, stageState.openedAt + ms - performance.now()))));
     const wait = () => {
-      const open = stageState.openedAt;
-      if (!open || performance.now() - open < INTRO_OPEN.duration * 1000) {
-        timer = window.setTimeout(wait, 250);
+      if (!stageState.openedAt) {
+        timer = window.setTimeout(wait, 100);
         return;
       }
-      const go = () => !gone && begin().catch((e) => console.error(e));
-      if ("requestIdleCallback" in window) requestIdleCallback(go, { timeout: 2000 });
-      else go();
+      after(FETCH_MS)
+        .then(async () => {
+          const files = fetchHim();
+          files.catch(() => {}); // told below
+          await after(MAKE_MS);
+          begin(await files);
+        })
+        .catch((e) => console.error(e));
     };
     wait();
     return () => {

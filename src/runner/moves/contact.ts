@@ -7,32 +7,6 @@ import type { Pose, Vec3 } from "../poses";
 type Full = Required<Pose>;
 const on = (base: Pose, more: Pose) => ({ ...base, ...more }) as Full;
 
-/** A sprint: `a` is how far along the stride, `k` how hard (0 to 1). */
-export const run = (a: number, k: number): Full => {
-  const leg = (o: number): Vec3 => [0, -0.8, Math.sin(a + o) * 1.15 * k];
-  const shin = (o: number): Vec3 => [0, -0.8, (-0.55 + 0.6 * Math.sin(a + o - 0.9)) * k];
-  const foot = (o: number): Vec3 => [0, -0.45 - 0.3 * Math.sin(a + o - 0.6) * k, 0.8];
-  const swing = Math.sin(a) * k;
-  return on(STAND, {
-    hips: [0, 0.97, 0.22 * k],
-    spine: [0, 0.96, 0.3 * k],
-    chest: [0, 0.95, 0.32 * k],
-    neck: [0, 0.98, 0.2],
-    head: [0, 0.99, 0.12],
-    uarmL: [0.28, -0.7, -0.85 * swing],
-    farmL: [0.1, 0.15 + 0.3 * swing, 0.95],
-    handL: [0.05, 0.3, 0.95],
-    uarmR: [-0.28, -0.7, 0.85 * swing],
-    farmR: [-0.1, 0.15 - 0.3 * swing, 0.95],
-    handR: [-0.05, 0.3, 0.95],
-    thighL: leg(0),
-    shinL: shin(0),
-    footL: foot(0),
-    thighR: leg(Math.PI),
-    shinR: shin(Math.PI),
-    footR: foot(Math.PI),
-  });
-};
 /** After the ride: the head goes on going round. */
 export const dizzy = (t: number, k: number): Full => {
   const x = Math.sin(t * 9) * 0.34 * k;

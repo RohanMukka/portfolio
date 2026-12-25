@@ -1,10 +1,10 @@
 // Runner's moment in the hero, as pure timing and poses: no drawing, no page,
 // so it can be stepped frame by frame. scenes/hero.ts places it on the page.
 //
-//   landing   drops onto the R, which gives underfoot; surprised, tries it
+//   landing   leaps in from the left onto the R, which gives underfoot; surprised, tries it
 //             again, likes it, and sprints across the tops of the letters, each
-//             sinking underfoot like a piano key, spins onto the k with a
-//             double twist, sticks it like a gymnast, overbalances, windmills, saves it, and
+//             sinking underfoot like a piano key, somersaults onto
+//             the k, sticks it like a gymnast, overbalances, windmills, saves it, and
 //             stands hands on hips as if nothing happened
 //   clinging  the visitor holds the mouse button and the points' pull drags
 //             Runner off sideways, hanging on to the k with both hands
@@ -18,9 +18,10 @@
 import type { Mark } from "./extras";
 import type { Face } from "./figure";
 import { mix, type Bone, type Vec3 } from "./poses";
+import { alongTo, gait, running, stride, type Course, type Footing } from "./run";
 
 /** Here every bone is named, so that any two poses mix cleanly. */
-type Pose = Record<Bone, Vec3>;
+type Pose = Record<Bone, Vec3> & { twist?: Vec3 };
 
 export type HeroFrame = {
   pose: Pose;
@@ -35,7 +36,9 @@ export type HeroFrame = {
   /** Where Runner looks: 0, 0 is out at the visitor, positive is down and to the visitor's right. */
   nod: number;
   turn: number;
-  /** Feet above the letter, as a share of the way to off the top of the screen (1 → 0 on landing). */
+  /** Short of the letter, as a share of the way to off the left of the screen (1 → 0 on landing). */
+  aside: number;
+  /** Feet above the letter, as a share of the way to off the top of the screen (1 → 0 on coming back). */
   above: number;
   /** Feet below the letter, as a share of the way to off the bottom (0 → 1 on leaving). */
   below: number;
@@ -47,6 +50,8 @@ export type HeroFrame = {
   squash: number;
   face: Face;
   mark: Mark | null;
+  /** The feet are put exactly on the letters (director.ts, Drawn). */
+  planted?: boolean;
 };
 
 /** Seconds from arriving to standing still. */
@@ -64,17 +69,17 @@ const LET_GO = 1.5;
 
 // When the feet come down on each letter. The gap between the words is a
 // longer jump, and the last one is the dismount.
-const STEPS = [0.42, 1.27, 1.49, 1.71, 1.93, 2.23, 2.85];
+const STEPS = [0.42, 1.3, 1.48, 1.77, 1.99, 2.24, 2.88];
 const LAST = STEPS.length - 1;
 /** Feet on the k, where Runner stays. */
 export const TOUCH = STEPS[LAST];
 // On the R: the second bounce, and off.
-const AGAIN = 0.96;
-const OFF = 1.04;
+const AGAIN = 0.9;
+const OFF = 0.95;
 const ENCORE_TOUCH = 0.55;
 
 const YAW = -0.32; // three-quarters on, toward the name
-const RUN_YAW = 1.15; // side on, the way it's going
+const RUN_YAW = 1.2; // side on, the way it's going
 const FOOT_L: Vec3 = [0.1, -0.38, 0.92];
 const FOOT_R: Vec3 = [-0.1, -0.38, 0.92];
 
@@ -95,6 +100,14 @@ const FALL: Pose = {
   uarmR: [-0.72, 0.66, 0.05], farmR: [-0.35, 0.92, 0.1], handR: [-0.2, 0.97, 0.1],
   thighL: [0.2, -0.8, 0.55], shinL: [0.08, -0.92, -0.38], footL: [0.1, -0.7, 0.7],
   thighR: [-0.2, -0.95, -0.1], shinR: [-0.08, -0.8, -0.6], footR: [-0.1, -0.85, 0.5],
+};
+// At full stretch between two strides, one leg ahead and one behind.
+const LEAP: Pose = {
+  ...body(0.28),
+  uarmL: [0.4, -0.5, -0.75], farmL: [0.2, -0.75, -0.3], handL: [0.1, -0.7, -0.1],
+  uarmR: [-0.35, -0.6, 0.72], farmR: [0.05, 0.05, 0.99], handR: [0.05, 0.2, 0.97],
+  thighL: [0.1, -0.35, 0.93], shinL: [0.02, -0.75, 0.55], footL: [0.05, -0.1, 0.99],
+  thighR: [-0.1, -0.62, -0.78], shinR: [-0.02, -0.35, -0.93], footR: [-0.05, -0.95, -0.3],
 };
 const CROUCH: Pose = {
   ...body(0.55),
@@ -125,17 +138,46 @@ const WAVE: Pose = {
   thighR: [-0.1, -0.99, 0.02], shinR: [-0.05, -0.96, -0.28], footR: [-0.1, -0.85, 0.5],
 };
 
-// Long and narrow, arms in, for the double twist.
-const TWIST: Pose = {
-  ...body(-0.05),
-  uarmL: [0.45, -0.7, 0.55], farmL: [-0.8, 0.35, 0.5], handL: [-0.8, 0.5, 0.3],
-  uarmR: [-0.45, -0.7, 0.55], farmR: [0.8, 0.35, 0.5], handR: [0.8, 0.5, 0.3],
-  thighL: [0, -1, 0.02], shinL: [-0.02, -1, -0.03], footL: [0.05, -0.95, 0.3],
-  thighR: [0, -1, 0.02], shinR: [0.02, -1, -0.03], footR: [-0.05, -0.95, 0.3],
+// Coiled over both feet, ready to go.
+const SET: Pose = {
+  ...body(0.95),
+  neck: [0, 0.9, 0.45], head: [0, 0.98, 0.2],
+  uarmL: [0.3, -0.75, -0.7], farmL: [0.05, -0.75, 0.3], handL: [0, -0.7, 0.5],
+  uarmR: [-0.3, -0.85, -0.2], farmR: [-0.02, -0.3, 0.95], handR: [0, -0.1, 1],
+  thighL: [0.12, -0.42, 0.9], shinL: [-0.02, -0.8, -0.6], footL: FOOT_L,
+  thighR: [-0.12, -0.42, 0.9], shinR: [0.02, -0.8, -0.6], footR: FOOT_R,
+};
+// Head over heels, knees held in.
+const BALL: Pose = {
+  ...body(0.6),
+  chest: [0, 0.7, 0.72], neck: [0, 0.55, 0.85], head: [0, 0.6, 0.8],
+  uarmL: [0.32, -0.6, 0.72], farmL: [-0.15, -0.75, 0.62], handL: [-0.3, -0.8, 0.5],
+  uarmR: [-0.32, -0.6, 0.72], farmR: [0.15, -0.75, 0.62], handR: [0.3, -0.8, 0.5],
+  thighL: [0.12, 0.35, 0.94], shinL: [0, -0.92, -0.42], footL: [0.05, -0.8, 0.6],
+  thighR: [-0.12, 0.35, 0.94], shinR: [0, -0.92, -0.42], footR: [-0.05, -0.8, 0.6],
+};
+// Legs out for the ground, arms up to slow the turn.
+const OPEN: Pose = {
+  ...body(0.18),
+  uarmL: [0.75, 0.5, 0.25], farmL: [0.6, 0.75, 0.2], handL: [0.6, 0.75, 0.1],
+  uarmR: [-0.75, 0.5, 0.25], farmR: [-0.6, 0.75, 0.2], handR: [-0.6, 0.75, 0.1],
+  thighL: [0.24, -0.93, 0.32], shinL: [0.06, -0.97, -0.12], footL: FOOT_L,
+  thighR: [-0.24, -0.93, 0.32], shinR: [-0.06, -0.97, -0.12], footR: FOOT_R,
 };
 
+/** How far the soles are below the hips in a pose, in Runner's heights. */
+export const legs = (pose: Pose) => {
+  const down = ([x, y, z]: Vec3) => -y / Math.hypot(x, y, z);
+  const leg = (thigh: Vec3, shin: Vec3) => down(thigh) * 0.373 + down(shin) * 0.343;
+  return (0.02 + 0.13 + Math.max(leg(pose.thighL, pose.shinL), leg(pose.thighR, pose.shinR))) / 1.95;
+};
+
+const COURSE: Omit<Course, "end"> = { from: OFF, crouch: legs(SET), steps: STEPS.slice(1, LAST), lands: TOUCH, landing: legs(OPEN), gravity: 18, yaw: RUN_YAW };
+/** The letters as they stand to each other in a usual window, for stepping through this without a page. */
+const USUAL: Footing[] = [0, 1.23, 1.84, 2.98, 3.88, 4.91, 7.2].map((x, i) => ({ x, y: [0, 0.28, 0, 0.28, 0.28, 0, 0][i] * -1, press: 0 }));
+
 const STILL = STEPS.map(() => 0);
-export const HERO_REST: HeroFrame = { pose: COOL, at: LAST, up: 0, yaw: YAW, lean: 0, nod: 0, turn: 0, above: 0, below: 0, dents: STILL, scatters: STILL, squash: 1, face: "cool", mark: null };
+export const HERO_REST: HeroFrame = { pose: COOL, at: LAST, up: 0, yaw: YAW, lean: 0, nod: 0, turn: 0, aside: 0, above: 0, below: 0, dents: STILL, scatters: STILL, squash: 1, face: "cool", mark: null };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (a: number, b: number, t: number) => {
@@ -155,6 +197,7 @@ export const mixFrame = (a: HeroFrame, b: HeroFrame, k: number): HeroFrame => ({
   lean: lerp(a.lean, b.lean, k),
   nod: lerp(a.nod, b.nod, k),
   turn: lerp(a.turn, b.turn, k),
+  aside: lerp(a.aside, b.aside, k),
   above: lerp(a.above, b.above, k),
   below: lerp(a.below, b.below, k),
   dents: a.dents.map((d, i) => lerp(d, b.dents[i], k)),
@@ -177,20 +220,6 @@ const windmill = (angle: number, tip: number): Pose => {
     uarmR: arm(-1, angle + Math.PI), farmR: arm(-1, angle + Math.PI - 0.35), handR: arm(-1, angle + Math.PI - 0.5),
     thighL: [0.1 + down * 0.5, -1, 0.08 + down * 0.5], shinL: [0.03 + down * 0.3, -1, -0.05 - down * 0.5],
     thighR: [-0.1 - up * 0.5, -1, 0.08 + up * 0.5], shinR: [-0.03 - up * 0.3, -1, -0.05 - up * 0.5],
-  };
-};
-
-// Legs at a sprint, going nowhere.
-export const sprint = (angle: number): Pose => {
-  const leg = (a: number) => ({ thigh: Math.sin(a) * 0.95, shin: Math.sin(a) * 0.5 - 0.75 - 0.45 * Math.cos(a) });
-  const l = leg(angle);
-  const r = leg(angle + Math.PI);
-  return {
-    ...body(0.2),
-    uarmL: [0.4, -0.75, -l.thigh * 0.8], farmL: [0.15, -0.1 - l.thigh * 0.3, 0.9], handL: [0.1, 0, 1],
-    uarmR: [-0.4, -0.75, -r.thigh * 0.8], farmR: [-0.15, -0.1 - r.thigh * 0.3, 0.9], handR: [-0.1, 0, 1],
-    thighL: [0.12, -0.75, l.thigh], shinL: [0.03, -0.8, l.shin], footL: [0.08, -0.6, 0.6 + l.shin * 0.4],
-    thighR: [-0.12, -0.75, r.thigh], shinR: [-0.03, -0.8, r.shin], footR: [-0.08, -0.6, 0.6 + r.shin * 0.4],
   };
 };
 
@@ -226,8 +255,10 @@ export const encore = (t: number): HeroFrame => {
   };
 };
 
-/** The landing at `t` seconds, from off the top of the screen. */
-export const landing = (t: number): HeroFrame => {
+/** The landing at `t` seconds, from off the left of the screen: under the role
+    and the employer in the corner above the R, never across them. `spots` are the
+    tops of the letters, in Runner's heights. */
+export const landing = (t: number, spots = USUAL): HeroFrame => {
   const hits = STEPS.map((step, i) => struck(t - step, i === LAST ? 1 : i === 0 ? 1.5 : 0.7));
   const again = struck(t - AGAIN, 1.2);
   const frame: HeroFrame = {
@@ -236,22 +267,25 @@ export const landing = (t: number): HeroFrame => {
     scatters: hits.map((h, i) => (i === 0 ? Math.max(h.scatter, again.scatter) : h.scatter)),
   };
 
-  // Down onto the R.
+  // Up from below the R's top and down onto it, pulled down as in the run.
   if (t < STEPS[0]) {
-    const pose = mixPose(FALL, CROUCH, smooth(STEPS[0] - 0.08, STEPS[0], t));
-    return { ...frame, pose, at: 0, above: 1 - (t / STEPS[0]) ** 1.6, yaw: 0.2, nod: 0.4, squash: 1.15, face: "shocked" };
+    const flown = t / STEPS[0];
+    const pose = mixPose(LEAP, CROUCH, smooth(STEPS[0] - 0.14, STEPS[0], t));
+    const up = COURSE.gravity * 0.5 * STEPS[0] ** 2 * flown * (1 - flown) - 0.5 * (1 - flown);
+    return { ...frame, pose, at: 0, aside: 1 - flown, up, yaw: lerp(RUN_YAW, 0.2, smooth(0.6, 1, flown)), nod: 0.2 + 0.2 * flown, squash: 1.05, face: "happy" };
   }
   // It gives underfoot. Runner freezes, looks down at it, tries it once more
   // and is off.
   if (t < OFF) {
     const hop = clamp01((t - 0.72) / (AGAIN - 0.72));
-    const pose = mixPose(mixPose(CROUCH, SAVED, smooth(0.46, 0.6, t)), CROUCH, smooth(0.86, AGAIN + 0.04, t));
+    const pose = mixPose(mixPose(CROUCH, SAVED, smooth(0.46, 0.6, t)), SET, smooth(0.8, OFF, t));
     return {
       ...frame,
       pose,
       at: 0,
       up: 4 * hop * (1 - hop) * 0.17,
-      yaw: lerp(0.2, RUN_YAW, smooth(AGAIN, OFF, t)),
+      // Turned to go before the feet are down again.
+      yaw: lerp(0.2, RUN_YAW, smooth(0.7, AGAIN, t)),
       nod: 0.7 * (1 - smooth(0.8, AGAIN, t)),
       squash: flat(t - STEPS[0], 0.3) * flat(t - AGAIN, 0.2),
       face: t < 0.74 ? "shocked" : "happy",
@@ -259,24 +293,31 @@ export const landing = (t: number): HeroFrame => {
     };
   }
   if (t < TOUCH) {
-    const i = Math.max(0, STEPS.findIndex((step) => t < step) - 1);
-    const began = i === 0 ? OFF : STEPS[i];
-    const k = (t - began) / (STEPS[i + 1] - began);
-    const arc = 4 * k * (1 - k);
-    // One stride to a letter, on alternate feet.
-    const run = sprint((i + k) * Math.PI);
-    if (i < LAST - 1) {
-      const first = i === 0 ? k : 1;
-      const pose = mixPose(CROUCH, run, i === 0 ? smooth(0, 0.4, k) : 1);
-      return { ...frame, pose, at: i + k, up: arc * (i === LAST - 2 ? 0.3 : 0.13), yaw: RUN_YAW, lean: -0.14 * first, turn: 0.7, nod: 0.1, squash: 1 + 0.06 * arc, face: "happy" };
-    }
-    // The dismount: up off one foot, twice round, open to land.
-    const pose = mixPose(mixPose(run, TWIST, smooth(0.04, 0.24, k)), CROUCH, smooth(0.76, 0.99, k));
-    return { ...frame, pose, at: i + k, up: arc * 0.6, yaw: lerp(RUN_YAW, YAW + 4 * Math.PI, smooth(0.02, 0.92, k)), lean: -0.14 * (1 - k), squash: 1 + 0.12 * arc, face: "effort" };
+    const letters = spots.slice(0, LAST);
+    const run = running(t, letters, { ...COURSE, end: spots[LAST] });
+    // Off the n, over once in the air, and open to land.
+    const flown = clamp01((t - run.off) / (TOUCH - run.off));
+    const tucked = smooth(0.04, 0.3, flown);
+    const pose = mixPose(mixPose(mixPose(SET, run.pose, smooth(OFF, OFF + 0.05, t)), BALL, tucked), OPEN, smooth(0.6, 0.92, flown));
+    const at = alongTo(run.x, spots);
+    const i = Math.min(LAST - 1, Math.floor(at));
+    const top = lerp(spots[i].y, spots[i + 1].y, at - i);
+    return {
+      ...frame,
+      pose,
+      at,
+      up: run.y - legs(pose) - top,
+      planted: flown === 0,
+      yaw: lerp(RUN_YAW, YAW, smooth(0.5, 0.95, flown)),
+      lean: -2 * Math.PI * smooth(-0.12, 0.96, flown) * (flown > 0 ? 1 : 0),
+      turn: 0.7 * (1 - tucked),
+      nod: 0.1,
+      face: flown > 0 || t < STEPS[1] ? "effort" : "happy",
+    };
   }
 
   const u = t - TOUCH;
-  let pose = mixPose(CROUCH, TADA, smooth(0.12, 0.34, u));
+  let pose = mixPose(mixPose(OPEN, CROUCH, smooth(0, 0.11, u)), TADA, smooth(0.14, 0.36, u));
   // Tipping one way, then further the other.
   const wobbling = smooth(0.6, 0.78, u) * (1 - smooth(1.42, 1.6, u));
   const tip = Math.sin((u - 0.6) * 6.4) * lerp(0.6, 1, smooth(0.6, 1.2, u)) * wobbling;
@@ -380,16 +421,13 @@ export const shaken = (t: number): HeroFrame => {
   };
 };
 
-/** How far the soles are below the hips in a pose, in Runner's heights. */
-export const legs = (pose: Pose) => {
-  const down = ([x, y, z]: Vec3) => -y / Math.hypot(x, y, z);
-  const leg = (thigh: Vec3, shin: Vec3) => down(thigh) * 0.373 + down(shin) * 0.343;
-  return (0.02 + 0.13 + Math.max(leg(pose.thighL, pose.shinL), leg(pose.thighR, pose.shinR))) / 1.95;
-};
+/** Legs going as fast as they can, getting nowhere. */
+const FLAT_OUT = gait(6);
 
 /** Leaving at `t` seconds, picked up from whatever Runner was doing. */
 export const leaving = (t: number, from: HeroFrame): HeroFrame => {
-  const start: HeroFrame = { ...from, dents: STILL, scatters: STILL, mark: null };
+  // A turn in the air is finished the short way.
+  const start: HeroFrame = { ...from, lean: Math.atan2(Math.sin(from.lean), Math.cos(from.lean)), dents: STILL, scatters: STILL, mark: null };
   if (from.above > 0.02) {
     // Still on the way down as the letter goes: falls on past it, waving.
     const past = t - from.above * 0.4;
@@ -397,7 +435,7 @@ export const leaving = (t: number, from: HeroFrame): HeroFrame => {
   }
   const running = smooth(0.28, 0.42, t) * (1 - smooth(0.9, 1.08, t));
   let pose = mixPose(COOL, WAVE, smooth(0.9, 1.12, t));
-  if (running > 0) pose = mixPose(pose, sprint(t * 26), running);
+  if (running > 0) pose = mixPose(pose, stride(t * FLAT_OUT.rate, FLAT_OUT) as Pose, running);
   // The wave goes on all the way down.
   const waving = smooth(1.05, 1.15, t);
   if (waving > 0) {
@@ -411,6 +449,7 @@ export const leaving = (t: number, from: HeroFrame): HeroFrame => {
     // Down at where the letter was, up at the visitor.
     nod: 0.75 * smooth(0.05, 0.22, t) * (1 - smooth(0.85, 1.0, t)),
     at: from.at,
+    aside: from.aside,
     lean: 0.06 * running,
     squash: 1 + 0.2 * drop,
     face: t < 0.28 ? "shocked" : t < 0.95 ? "effort" : drop < 0.15 ? "happy" : "shocked",

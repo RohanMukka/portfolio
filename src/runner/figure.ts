@@ -24,6 +24,10 @@ const LAMPS: Record<Theme, { room: number; key: number; cool: number; warm: numb
   dark: { room: 0.23, key: 4.1, cool: 6.5, warm: 3.2 },
   light: { room: 0.27, key: 3.6, cool: 3, warm: 1.6 },
 };
+/** What the points under him glow with, from the left of the page to its
+    right (stage/particles.ts), and how strongly. On paper they only tint him. */
+const GLOWS = ["#3b6cff", "#e0457b", "#ff7a3d"].map((c) => new THREE.Color(c));
+const GLOW: Record<Theme, number> = { dark: 3.6, light: 0.8 };
 const phys = (p: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial(p);
 /** The AI's in the footer's race: the same figure, all in blue light. */
 const BLUES: Record<string, string> = { cloth: "#3f78ff", clothD: "#2450d6", pants: "#1c3bb0", white: "#cfe0ff", accent: "#7ff0ff", dark: "#0f1c55" };
@@ -90,6 +94,9 @@ export type RunnerFigure = {
       on may have moved a little, so place him again after it. True while
       anything still swings or his face still changes; dt 0 ends it at once. */
   weigh: (dt: number, x: number, y: number, how?: Weighing) => boolean;
+  /** Light from what he's standing on: where across the page it is (0 to 1),
+      and how much of it reaches him (0 to 1). */
+  glow: (across: number, by: number) => void;
   /** What his visor shows. */
   face: (face: Face) => void;
   /** Everything he has with him; what isn't in the list is put away. */
@@ -130,6 +137,14 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   await breathe();
   const make = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
+  // The room's own programs, in parallel, for the kind of picture it's drawn
+  // into below; linked as it's drawn, they stop the page.
+  const spare = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  renderer.setRenderTarget(spare);
+  const compiled = renderer.compileAsync(room, new THREE.PerspectiveCamera(90, 1, 0.1, 100));
+  renderer.setRenderTarget(null);
+  await compiled;
+  spare.dispose();
   const light = make.fromScene(room, 0.04);
   scene.environment = light.texture;
   await breathe();
@@ -142,6 +157,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   const key = lamp("#fff5ea", 5, 4.6, 2.6);
   const cool = lamp("#7f98ff", -3.5, 2.5, -3);
   const warm = lamp("#ff8a3c", 3.5, 1.5, -3);
+  const under = lamp("#ffffff", 0.5, -5, 0.4);
   const cloth = makeCloth();
   // His own shadow falls on him: the head's on his chest, an arm's on his side.
   renderer.shadowMap.enabled = true;
@@ -152,6 +168,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   key.shadow.radius = 3;
   key.shadow.normalBias = 0.02;
   key.shadow.bias = -0.0012;
+  let glows = 0;
   const setTheme = (name: Theme) => {
     cloth.theme(name);
     const power = LAMPS[name];
@@ -159,6 +176,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
     key.intensity = power.key;
     cool.intensity = power.cool;
     warm.intensity = power.warm;
+    glows = GLOW[name];
   };
   setTheme(theme);
 
@@ -250,6 +268,8 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   const hung = bones.map(() => new THREE.Quaternion());
   let weighed = false;
   const joints = cloth.joints.map(at);
+  /** How far up from his hips' twist to his shoulders' each of these is. */
+  const TWISTS: Record<number, number> = { [at("hips")]: 0, [at("spine")]: 0.5, [at("chest")]: 1 };
   let tall = 1;
   const v = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -297,6 +317,7 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
         if (d) world[i].setFromUnitVectors(rest[i], v.set(...d).normalize());
         else if (parent) world[i].copy(parent);
         else world[i].identity();
+        if (d && pose.twist && i in TWISTS) world[i].multiply(q.setFromAxisAngle(rest[i], pose.twist[0] + (pose.twist[1] - pose.twist[0]) * TWISTS[i]));
         wanted[i].copy(world[i]);
         if (parent) wanted[i].premultiply(q.copy(parent).invert());
         moved = Math.max(moved, now[i].angleTo(wanted[i]) * k);
@@ -332,6 +353,11 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
         if (parents[i] >= 0) hung[i].premultiply(q.copy(world[parents[i]]).invert());
       });
       return moving;
+    },
+    glow: (across, by) => {
+      const at = Math.min(1.999, Math.max(0, across * 2));
+      under.color.lerpColors(GLOWS[Math.floor(at)], GLOWS[Math.floor(at) + 1], at % 1);
+      under.intensity = glows * by;
     },
     face: visor.face,
     props: (all) => {
@@ -421,6 +447,9 @@ export const makeRunner = async (ratio: number, theme: Theme, blue = false, kit:
   }
   // Without holding the page up, where the browser can.
   await renderer.compileAsync(scene, camera);
+  await breathe();
+  // The light on his visor by itself: with his first draw it holds the page up.
+  renderer.initTexture(visor.material.emissiveMap!);
   await breathe();
   // Once unseen, so what's left to make ready doesn't hold up his entrance;
   // a piece at a time, since all of him at once stops the page for a moment.

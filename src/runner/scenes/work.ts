@@ -200,20 +200,20 @@ const change = (i: number, f: number): { at: Point; bit: Bit } => {
       bit: { pose: { ...B.PULL, thighL: [0.15, -0.9, 0.35 * w], thighR: [-0.15, -0.9, -0.35 * w] }, yaw: 0.6, roll: 0.16 * w * (1 - f), face: "shocked", hook: { x: coming.left + 14, y: coming.top + 6 } },
     };
   }
-  // Off behind the rising box, then his head comes round its side.
+  // Off behind the rising box, then his head comes round its side, and he
+  // steps out beside it: half of him left there looks like a fault.
   const box = boxOf(i + 1);
   const behind = box.left + h * 0.62;
   const run = smooth(0.3, 0.52, f);
-  const out = smooth(0.72, 0.92, f);
-  const peek = box.left + h * 0.1;
+  const out = smooth(0.7, 0.9, f);
   // Kept off the ground there, so his feet don't show under the box.
-  const y = to.y - h * 0.3 * run;
-  const x = from.x + (behind - from.x) * run + (peek - behind) * out;
+  const y = to.y - h * 0.3 * run * (1 - out);
+  const x = from.x + (behind - from.x) * run + (to.x - behind) * out;
   const leap = 4 * run * (1 - run) * h * 0.25;
   if (f < 0.3) return { at: from, bit: { pose: { ...B.PEER, head: [0, 0.4, 0.9] }, yaw: 0.9, face: "shocked", mark: "!" } };
   if (f < 0.6) return { at: { x, y: y - leap }, bit: { pose: RUN(f * 60), yaw: 1.3, face: "shocked" } };
   const look = Math.sin((f - 0.72) * 40);
-  return { at: { x, y }, bit: { pose: { ...B.STAND, head: [0.3, 0.95, 0.1] }, yaw: 0.45 * look, roll: -0.72 * out, face: "calm" } };
+  return { at: { x, y }, bit: { pose: { ...B.STAND, head: [0.3, 0.95, 0.1] }, yaw: 0.45 * look, roll: -0.6 * Math.sin(Math.PI * out), face: "calm" } };
 };
 
 /** How he hangs at the end, from the card's bottom edge. */

@@ -4,7 +4,9 @@
 
 export type Vec3 = [number, number, number];
 export type Bone = "hips" | "spine" | "chest" | "neck" | "head" | "uarmL" | "farmL" | "handL" | "uarmR" | "farmR" | "handR" | "thighL" | "shinL" | "footL" | "thighR" | "shinR" | "footR";
-export type Pose = Partial<Record<Bone, Vec3>>;
+/** `twist`: his hips, then his shoulders, turned about his spine (radians,
+    positive takes his left side back); the third number isn't used. */
+export type Pose = Partial<Record<Bone, Vec3>> & { twist?: Vec3 };
 
 /** Each bone's parent, and which way it points in the model as it was made. */
 const BONES: Record<Bone, [Bone | null, Vec3]> = {
@@ -92,6 +94,10 @@ export const mix = (a: Pose, b: Pose, t: number): Pose => {
     const from = a[bone] ? unit(a[bone]!) : turned(turnOf(a, bone), rest);
     const to = b[bone] ? unit(b[bone]!) : turned(turnOf(b, bone), rest);
     out[bone] = unit([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t]);
+  }
+  if (a.twist || b.twist) {
+    const [from, to] = [a.twist ?? [0, 0, 0], b.twist ?? [0, 0, 0]];
+    out.twist = [from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, 0];
   }
   return out;
 };

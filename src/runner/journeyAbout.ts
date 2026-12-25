@@ -7,6 +7,7 @@ import * as B from "./body";
 import * as M from "./moves/about";
 import { dizzy } from "./moves/contact";
 import { run } from "./moves/credentials";
+import { gait, lift } from "./run";
 import { world } from "./world";
 
 /** Props made in the model's units, in his heights. */
@@ -118,7 +119,9 @@ const STEPS = [hello, faster, abroad, job, lab];
 /** From the wheels up to the deck. */
 const DECK = 0.07;
 /** Where he is in his stride, which way he last went, and how high he flies. */
-let stride = 0;
+let steps = 0;
+/** How far the ground goes by for each radian, in his heights. */
+const GROUND = 1.26;
 let way = 1;
 let high = 0;
 /** The most it has turned, in radians a second, since he last stood still. */
@@ -143,13 +146,15 @@ const moving = (dt: number): Bit => {
     const { sole } = B.reach(M.SURF, 1.1 * way, 0, 0);
     return { pose: M.SURF, yaw: 1.1 * way, roll: -0.14 * way + s, drop: -DECK, face: "cool", props: [{ id: "board", at: "world", offset: [0, sole - DECK, 0], turn: [0, 0, 0.14 * way - s] }], busy: true };
   }
-  stride += Math.min(27, 4 + fast * 6.5) * dt;
+  const going = gait(fast * GROUND);
+  steps += going.rate * dt;
   const hard = clamp(fast / 3.2);
   return {
-    pose: run(stride, hard, true),
+    pose: run(steps, going, 0, true),
+    running: smooth(0.1, 1, fast),
     yaw: 1.3 * way,
     roll: -0.07 * way * hard,
-    drop: -0.05 * hard * Math.abs(Math.sin(stride)),
+    drop: -lift(steps, going),
     face: fast > 6 ? "shocked" : hard > 0.75 ? "effort" : "happy",
     mark: fast > 4 ? "sweat" : undefined,
     busy: true,

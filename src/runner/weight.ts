@@ -11,6 +11,8 @@ export type Loose = "pack" | "stringL" | "stringR";
 export type Weighing = {
   /** His feet or seat are on something, so his legs stay as posed. */
   legs?: "stand" | "sit";
+  /** His hips are already where his weight takes them. */
+  planted?: boolean;
   /** His right hand holds the line. */
   hanging?: boolean;
   /** Where someone has hold of him: "palmL", "footR"... That limb stays as posed. */
@@ -108,7 +110,7 @@ export const makeWeight = (names: string[], parents: number[], rest: Vector3[], 
     /** `world`: each bone's turn as posed, before the turn of all of him
         (`root`); left as it comes out. `x`, `y`: his hips in the window, y up,
         in the model's units. True while anything still swings. */
-    step: (dt: number, x: number, y: number, root: Quaternion, world: Quaternion[], { legs, hanging, held: by, limp = 0 }: Weighing): boolean => {
+    step: (dt: number, x: number, y: number, root: Quaternion, world: Quaternion[], { legs, planted, hanging, held: by, limp = 0 }: Weighing): boolean => {
       const limb = by && /^(palm|foot)/.test(by) ? new RegExp(`^(${by.startsWith("palm") ? "uarm|farm|hand" : "thigh|shin|foot"})${by.at(-1)}$`) : null;
       if (dt <= 0) {
         clear();
@@ -129,7 +131,8 @@ export const makeWeight = (names: string[], parents: number[], rest: Vector3[], 
       const h = dt / steps;
 
       // All of him gives a little as he lands or takes off.
-      bobbing -= push.y * 0.16;
+      if (planted) bob = bobbing = 0;
+      else bobbing -= push.y * 0.16;
       for (let i = 0; i < steps; i++) {
         bobbing += (-900 * bob - 22 * bobbing) * h;
         bob += bobbing * h;

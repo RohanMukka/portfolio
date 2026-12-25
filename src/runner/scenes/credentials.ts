@@ -5,6 +5,7 @@ import { crystalMiddle, crystalThere, push, rim, rollOn, spin, stillCrystal, thu
 import { runnerHeight, wakeRunner, type Drawn, type Point, type Prop, type Scene } from "../director";
 import { DAZED, HANDSTAND, HUG, limp, MOST, run, SPILL_S, STAR, UP } from "../moves/credentials";
 import type { Pose } from "../poses";
+import { gait, lift } from "../run";
 
 // Runner in Credentials. In on a handstand, on the header's hairline; a
 // cartwheel onto the crystal, which is a ball: the page's scroll rolls it and
@@ -87,8 +88,6 @@ const HOP_S = 0.95;
 const IN_S = 0.36;
 const OUT_S = 0.72;
 const TOO_FAST = 3.8;
-/** Steps he takes for each turn of the crystal. */
-const CADENCE = 5;
 
 const set = (next: Mode) => {
   mode = next;
@@ -105,6 +104,7 @@ const follow = (next: Pose, k: number) => {
     left = Math.max(left, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), Math.abs(b[2] - a[2]));
     pose[bone] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   }
+  pose.twist = B.twisting(pose, next, k);
   return left;
 };
 
@@ -269,7 +269,9 @@ const update = (dt: number): Drawn => {
     }
   } else if (mode === "ride") {
     // Run to stay on top. The faster it goes, the further it carries him.
-    stride += pace * CADENCE * dt;
+    // As fast as the crystal goes by under his feet.
+    const steps = gait((pace * under) / h);
+    stride += steps.rate * dt;
     slip += (clamp(speed * 0.05, -0.42, 0.42) - slip) * k(7);
     const out = rim(slip);
     // Over the bumps at once, down the far side of them later.
@@ -277,14 +279,14 @@ const update = (dt: number): Drawn => {
     const hard = clamp(pace / TOO_FAST);
     const going = smooth(0.12, 0.7, pace);
     const crouch = since < 0.22 ? B.CROUCH : null;
-    next = crouch ?? (going > 0.05 ? run(stride, hard, rolls < 0.5) : since < 1.5 && !rollsDue() ? B.PROUD : B.STAND);
+    next = crouch ?? (going > 0.05 ? run(stride, steps, hard, rolls < 0.5) : since < 1.5 && !rollsDue() ? B.PROUD : B.STAND);
     if (rolls >= 0.5) next = add(next, HUG);
     if (caps % 1 > 0.05 && caps % 1 < 0.98) next = add(next, { neck: [0, 0.96, -0.2], head: [0, 0.92, -0.38] }); // here it comes
-    const left = follow(next, k(18));
+    const left = follow(next, k(crouch ? 18 : 18 + 42 * going));
     // Against the way it rolls; at rest, towards the words.
     turnTo = going > 0.05 ? (speed > 0 ? -1.25 : 1.25) : -0.35;
     lean += (slip * 0.7 - lean) * k(10);
-    Object.assign(hips, onCrystal(slip, under));
+    Object.assign(hips, onCrystal(slip, under + (crouch ? 0 : lift(stride, steps) * going * h)));
     if (left > 0.012 || Math.abs(turnTo - yaw) > 0.01 || Math.abs(slip) > 0.004 || Math.abs(out - under) > 0.3 || since < 0.3) busy = true;
 
     // What the page has got to: a cap for a degree, a roll for a certificate.

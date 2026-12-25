@@ -3,6 +3,7 @@ import { bump, boxAt, mailbox, play, setHome } from "../../sections/contact/mail
 import { stageState, turnWheel, wheel } from "../../stage/store";
 import { smooth } from "../bit";
 import * as B from "../body";
+import { gait, lift, stride } from "../run";
 import * as C from "../moves/contact";
 import { runnerHeight, wakeRunner, type Drawn, type Scene } from "../director";
 import type { Pose, Vec3 } from "../poses";
@@ -83,6 +84,8 @@ let landed = false;
 let fall: { s: number; from: Point } | null = null;
 let leaving: { v: number } | null = null;
 let spin = 0;
+/** How many steps he has run. */
+let steps = 0;
 let lastScroll = 0;
 let pointer: Point | null = null;
 
@@ -98,6 +101,7 @@ const follow = (to: Pose, k: number) => {
       return a[i] + (b[i] - a[i]) * k;
     }) as Vec3;
   }
+  pose.twist = B.twisting(pose, to, k);
   return left;
 };
 type Show = Pick<Drawn, "lookAt" | "face" | "mark" | "squash">;
@@ -155,6 +159,8 @@ const inRing = (dt: number): Drawn => {
   spin += (push - spin) * near(push ? 10 : 5, dt);
   if (Math.abs(spin) < 0.02 && !push) spin = 0;
   const now = act ? wheelAct(t) : { speed: spin, at: -0.05 * spin, ball: false };
+  /** His hips from the ring, in heights, over what his legs take up. */
+  let off = 0;
   if (dt) turnWheel(wheel.turn + now.speed * dt);
 
   let left: number;
@@ -176,7 +182,10 @@ const inRing = (dt: number): Drawn => {
       left = follow(k > 0.02 ? C.dizzy(t, k) : B.STAND, near(14, dt));
       yaw += (0.15 - yaw) * near(6, dt);
     } else if (fast > 0.35) {
-      left = follow(C.run(wheel.turn * way * (ring.r / h) * 2.1, Math.min(1, 0.35 + fast / 5)), near(26, dt));
+      const going = gait((fast * ring.r) / h);
+      steps += going.rate * dt;
+      left = follow(stride(steps, going) as typeof pose, near(18 + 42 * smooth(0.35, 1.6, fast), dt)); // slower at speed, and his feet slide
+      off += lift(steps, going);
       yaw += (1.2 * way - yaw) * near(12, dt);
     } else {
       left = follow(act ? B.PEER : B.STAND, near(12, dt));
@@ -184,7 +193,7 @@ const inRing = (dt: number): Drawn => {
     }
   }
   const { sole } = B.reach(pose, yaw, 0, 0);
-  const off = now.ball ? 0.3 : -sole;
+  off = now.ball ? 0.3 : off - sole;
   lean = now.at;
   hips.x = ring.x + Math.sin(now.at) * (ring.r - off * h);
   hips.y = ring.y + Math.cos(now.at) * (ring.r - off * h);

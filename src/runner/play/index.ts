@@ -9,7 +9,7 @@ import type { Drawn, Point, Prop } from "../director";
 import type { Face, Mount } from "../figure";
 import type { Mark } from "../extras";
 import { mix, type Pose, type Vec3 } from "../poses";
-import { sprint } from "../heroMoves";
+import { gait, lift, stride } from "../run";
 import { makeLevel, type Ledge, type Words } from "./level";
 import type { Keys } from "./keys";
 import * as M from "./moves";
@@ -125,7 +125,7 @@ export const makePlay = (wake: () => void) => {
   /** Off the words he has come down on, to where there are none. */
   let hop: { x: number; y: number; ledge: Ledge | null; s: number } | null = null;
   let goal: number | null = null; // where he's running to, along the window
-  let stride = 0;
+  let steps = 0;
 
   // Steered.
   let steering = false;
@@ -755,6 +755,7 @@ export const makePlay = (wake: () => void) => {
             leap();
           }
         }
+        let off = 0;
         const running = goal !== null || (steering && (keys.side !== 0 || Math.abs(vx) > h));
         const turning = steering && keys.side !== 0 && Math.sign(vx) === -keys.side;
         const slide = running && !turning ? -0.5 * clamp(vx / (h * RUN), -1, 1) : clamp(vx / (h * 3), -1, 1);
@@ -764,9 +765,11 @@ export const makePlay = (wake: () => void) => {
         rate = 20;
         facing = pointer ? clamp((pointer.x - x) / innerWidth, -0.45, 0.45) : 0;
         if (running) {
-          stride += (Math.abs(vx) / h) * dt * 4.4;
-          want = sprint(stride);
-          rate = 30;
+          const going = gait(vx / h);
+          steps += going.rate * dt;
+          want = stride(steps, going);
+          rate = 60; // any slower and his feet slide
+          off = lift(steps, going) * h;
           facing = Math.sign(turning ? keys.side : vx || keys.side) * 1.15;
           if (turning) want = M.landing(0.8);
         }
@@ -789,7 +792,7 @@ export const makePlay = (wake: () => void) => {
           rest();
         }
         settled = time > 1.4 && !running && !vx && !flex && !dizzy && !ringing && Math.abs(facing - yaw) < 0.01 && !(throws > 3 && time < 2.1);
-        return { x, y: ledge?.top ?? floor(), anchor: "feet", height: h, yaw, roll: lean, pose, face, mark, props, lookAt, squash: 1 + flex, settled };
+        return { x, y: (ledge?.top ?? floor()) - off, anchor: "feet", height: h, yaw, roll: lean, pose, face, mark, props, lookAt, squash: 1 + flex, settled };
       }
       alone = 0;
       pose = mix(pose, want, toward(rate, dt));

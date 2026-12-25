@@ -5,7 +5,7 @@ import type { Pose, Vec3 } from "./poses";
 // stand on one: the scenes move the hips along smooth paths and work back to
 // the hand the director places Runner by. The skeleton is runner.bin's own.
 
-type Bone = keyof Pose;
+type Bone = Exclude<keyof Pose, "twist">;
 const SKELETON: [Bone, Bone | null, Vec3, Vec3][] = [
   ["hips", null, [0, 0.86, 0], [0, 0.97, 0]],
   ["spine", "hips", [0, 0.97, 0], [0, 1.14, 0]],
@@ -68,6 +68,12 @@ export const reach = (pose: Pose, yaw: number, roll: number, pitch: number) => {
   return { hand, sole: sole / TALL };
 };
 
+/** The twist of a pose, `k` of the way to another's. */
+export const twisting = (from: Pose, to: Pose, k: number): Vec3 => {
+  const [a, b] = [from.twist ?? [0, 0], to.twist ?? [0, 0]];
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, 0];
+};
+
 /** From the hips down to what he sits on, in heights. */
 export const SEAT = 0.067;
 
@@ -82,10 +88,11 @@ export const complete = (pose: Pose): Pose => {
     v.copy(bone.dir).applyQuaternion(turn[i]);
     out[bone.name] = [v.x, v.y, v.z];
   });
+  if (pose.twist) out.twist = pose.twist;
   return out;
 };
 
-type Full = Required<Pose>;
+type Full = Required<Omit<Pose, "twist">>;
 const full = (pose: Pose): Full => ({ ...HANG_BASE, ...pose }) as Full;
 
 const HANG_BASE: Pose = {

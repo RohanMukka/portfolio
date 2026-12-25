@@ -15,7 +15,8 @@
 //   two sections or more out by the nearest edge, in late and out of breath
 //
 // A trip holds still when it has to wait for the page (`settled`), and follows
-// the place it's going to, which moves with the scroll.
+// the place it's going to, which moves with the scroll. In the air he's behind
+// everything on the page, so there's never a word he covers.
 
 import { clamp, smooth } from "./bit";
 import * as B from "./body";
@@ -29,7 +30,7 @@ import type { Pose, Vec3 } from "./poses";
 
 type Point = { x: number; y: number };
 /** Runner at a moment of a trip, placed by the hips. */
-type Now = Point & { pose: Pose; yaw: number; roll: number; pitch: number; line?: Point | null; props?: Prop[]; face?: Face; mark?: Mark | null; squash?: number; room?: number; settled?: boolean };
+type Now = Point & { pose: Pose; yaw: number; roll: number; pitch: number; line?: Point | null; props?: Prop[]; face?: Face; mark?: Mark | null; squash?: number; room?: number; settled?: boolean; under?: boolean };
 type Part = (dt: number) => Now | null;
 
 const ORDER: SceneId[] = ["hero", "work", "about", "skills", "credentials", "contact", "footer"];
@@ -55,6 +56,7 @@ const goes: Travel["goes"] = (current, from, to) => {
 const ease = (pose: Pose, to: Pose, k: number): Pose => {
   const out: Pose = {};
   for (const bone of B.BONES) out[bone] = [0, 1, 2].map((i) => lerp(pose[bone]![i], to[bone]![i], k)) as Vec3;
+  out.twist = B.twisting(pose, to, k);
   return out;
 };
 
@@ -196,7 +198,7 @@ const land = (c: Context, seconds: number, flips = 0, fall: Pose = B.FALL): Part
     settleTo(c, dt, close > 0 ? g.pose : flips ? B.TUCK : fall, g.yaw, g.roll, c.now.pitch, 12 + 40 * close);
     c.now.pitch = lerp(from.pitch, g.pitch + flips * TAU, smooth(0, 0.92, t));
     if (t >= 1) Object.assign(c.now, { pose: g.pose, yaw: g.yaw, roll: g.roll, pitch: g.pitch });
-    return put(c, lerp(from.x, g.x, smooth(0, 1, t)), lerp(from.y, g.y, t ** 1.8));
+    return put(c, lerp(from.x, g.x, smooth(0, 1, t)), lerp(from.y, g.y, t ** 1.8), { under: !close });
   };
 };
 
@@ -228,7 +230,9 @@ const bolt = (c: Context): Part => {
     comes up with it if not. */
 const ontoWorld = (c: Context): Part => {
   const from = { x: 0, y: 0, h: c.h };
-  const LONG = 0.62;
+  const LONG = 0.72;
+  const intro = document.querySelector("#about [data-intro]")?.parentElement;
+  let inWay = false;
   let t = 0;
   let v = 0;
   let wait = 0;
@@ -243,9 +247,13 @@ const ontoWorld = (c: Context): Part => {
       if (!v && c.now.y > c.h * 0.9) return put(c, c.now.x, c.now.y, { settled: c.idle() > 0.4 });
       v += 4200 * dt;
       settleTo(c, dt, flail((wait += dt)), 0.3, 0, 0);
-      return put(c, c.now.x, c.now.y + v * dt);
+      return put(c, c.now.x, c.now.y + v * dt, { under: true });
     }
-    if (!t) Object.assign(from, { x: c.now.x, y: c.now.y });
+    const words = intro?.getBoundingClientRect();
+    if (!t) {
+      Object.assign(from, { x: c.now.x, y: c.now.y });
+      inWay = !!words && words.top < g.y && words.bottom > from.y - tall;
+    }
     t += dt * c.hurry();
     const s = Math.min(1, t / LONG);
     const landed = t - LONG;
@@ -254,8 +262,12 @@ const ontoWorld = (c: Context): Part => {
     c.now.pitch = TAU * smooth(0.05, 0.85, s);
     // Up first, then down, wherever it is by now.
     const bow = Math.max(tall * 0.4, (from.y - g.y) / 2 + tall * 0.4) * 4 * s * (1 - s);
+    // Round the intro, down the gap beside it, and never across the words.
+    const round = inWay ? smooth(0, 0.3, s) * (1 - smooth(0.7, 1, s)) : 0;
+    const x = lerp(from.x, g.x, s);
+    const beside = words ? Math.min(x, words.left - tall * 0.55) : x;
     const y = landed > 0 ? g.y + (B.reach(c.now.pose, c.now.yaw, 0, 0).sole - B.reach(g.pose, g.yaw, 0, 0).sole) * tall : lerp(from.y, g.y, s) - bow;
-    return put(c, lerp(from.x, g.x, s), y, { face: landed > 0 ? "happy" : "effort", squash: landed > 0 ? 1 - 0.2 * Math.sin(Math.PI * Math.min(1, landed / 0.2)) : 1 });
+    return put(c, lerp(x, beside, round), y, { under: s > 0.08 && s < 0.8, face: landed > 0 ? "happy" : "effort", squash: landed > 0 ? 1 - 0.2 * Math.sin(Math.PI * Math.min(1, landed / 0.2)) : 1 });
   };
 };
 
@@ -265,6 +277,7 @@ const catapult = (c: Context): Part => {
   let v = 0;
   let spin = 0;
   const from = { x: c.now.x, y: c.now.y };
+  const start = ringPoint({ layer: 3, deg: PERCH[3] });
   return (dt) => {
     if (c.now.y < top(c.h)) {
       releaseRings();
@@ -273,11 +286,11 @@ const catapult = (c: Context): Part => {
     t += dt * c.hurry();
     if (t < 0.5) {
       const by = smooth(0, 0.42, t);
-      // Only how far it gives: the ring itself is leaving with the camera.
-      const flat = sag(0);
+      // On it all the way, as it gives and as the page takes it up: the list
+      // under the tower is never behind him.
       const at = sag(by);
       settleTo(c, dt, t < 0.12 ? c.now.pose : B.CROUCH, 0.2, 0, 0, 16);
-      return put(c, from.x + at.x - flat.x, from.y + at.y - flat.y, { face: "effort", mark: t > 0.15 ? "sweat" : null, squash: 1 - 0.22 * by });
+      return put(c, from.x + at.x - start.x, from.y + at.y - start.y, { face: "effort", mark: t > 0.15 ? "sweat" : null, squash: 1 - 0.22 * by });
     }
     if (!v) v = -Math.max(1500, innerHeight * 2.1);
     if (t < 0.75) sag(-0.35 * Math.exp((0.5 - t) * 6));
@@ -285,7 +298,7 @@ const catapult = (c: Context): Part => {
     spin += 9 * dt;
     settleTo(c, dt, flail(t), 0.3, 0, 0);
     c.now.pitch = spin;
-    return put(c, c.now.x + 60 * dt, c.now.y + v * dt, { face: "shocked", squash: 1.15 });
+    return put(c, c.now.x + 60 * dt, c.now.y + v * dt, { under: true, face: "shocked", squash: 1.15 });
   };
 };
 
@@ -334,7 +347,7 @@ const parachute = (c: Context): Part => {
     settleTo(c, dt, opens ? CANOPY : flail(t), 0.25 + 0.3 * swing, 0.2 * swing, 0, opens ? 9 : 14);
     x0 = lerp(x0, g.x, 1 - Math.exp(-10 * dt));
     if (y >= high) last = land(c, 0.3);
-    return put(c, x0 + swing * c.h * 0.16, Math.min(y, high), { ...(open ? canopy(open, 0) : {}), face: open ? "happy" : "shocked", squash: open && open < 1 ? 1.12 : 1 });
+    return put(c, x0 + swing * c.h * 0.16, Math.min(y, high), { under: true, ...(open ? canopy(open, 0) : {}), face: open ? "happy" : "shocked", squash: open && open < 1 ? 1.12 : 1 });
   };
 };
 
@@ -354,13 +367,15 @@ const dropIn = (c: Context, flips: number): Part => {
       }
       up += 5200 * dt;
       settleTo(c, dt, B.PULL, 0.2, 0, 0);
-      return put(c, c.now.x, c.now.y - up * dt, { line: { x: c.now.x, y: -40 }, face: "shocked" });
+      return put(c, c.now.x, c.now.y - up * dt, { under: true, line: { x: c.now.x, y: -40 }, face: "shocked" });
     }
     c.now.x = g.x;
     c.now.pitch = g.pitch;
     // Up there for as long as it takes the page to come.
     if (past(c, g, true)) return null;
-    if (!inView(g, c.h)) return waiting(c, top(c.h));
+    // And until the list under the tower has gone: he'd fall behind its words.
+    const list = c.to.id === "credentials" ? document.querySelector("#skills [data-list]")?.getBoundingClientRect().bottom : 0;
+    if (!inView(g, c.h) || (list ?? 0) > innerHeight * 0.1) return waiting(c, top(c.h));
     c.now.y = top(c.h);
     last = land(c, 0.55 + (0.3 * g.y) / innerHeight, -flips, flips ? B.TUCK : B.FALL);
     return last(dt);
@@ -404,7 +419,7 @@ const skydive = (c: Context): Part => {
     const k = smooth(0, 1.2, t);
     const x = lerp(from.x, side, k) + Math.sin(t * 2.6) * c.h * 0.14 * calm * k;
     const y = lerp(from.y, innerHeight * 0.36, k) + Math.sin(t * 5.3) * c.h * 0.05 * calm * k;
-    return put(c, x, y, { settled: calm === 0 && t > 1.3, face: calm > 0.4 ? act.face : "happy", squash: 1 + 0.025 * Math.sin(t * 37) * calm });
+    return put(c, x, y, { under: true, settled: calm === 0 && t > 1.3, face: calm > 0.4 ? act.face : "happy", squash: 1 + 0.025 * Math.sin(t * 37) * calm });
   };
 };
 /** As the stage sizes Contact's ring to its heading (stage/scene.ts). */
@@ -423,7 +438,7 @@ const missedRing = (c: Context, heading: Element): Part => {
     settleTo(c, dt, B.PULL, 0.2, 0, 0);
     const next = c.now.y + Math.min(0, y - was) + v * dt;
     was = y;
-    return put(c, c.now.x, next, { line: { x: c.now.x, y: -40 }, face: "shocked" });
+    return put(c, c.now.x, next, { under: true, line: { x: c.now.x, y: -40 }, face: "shocked" });
   };
 };
 const FALL_S = 0.34;
@@ -454,7 +469,7 @@ const throughRing = (c: Context, heading: Element, side: number): Part => {
       const k = 1 + s * (ROLL_S / FALL_S);
       settleTo(c, dt, k < 0.6 ? B.FALL : B.TUCK, -1.4, 0, 0, 16);
       const at = on(meets);
-      return put(c, lerp(from.x, at.x, smooth(0, 0.7, k)), lerp(from.y, Math.max(from.y, at.y), k ** 1.6), { face: "shocked" });
+      return put(c, lerp(from.x, at.x, smooth(0, 0.7, k)), lerp(from.y, Math.max(from.y, at.y), k ** 1.6), { under: true, face: "shocked" });
     }
     const left = Math.exp(-2.2 * s) * Math.cos(1.5 * Math.PI * s); // 1 there, 0 at the bottom
     const at = on(meets * left);
@@ -464,7 +479,7 @@ const throughRing = (c: Context, heading: Element, side: number): Part => {
     settleTo(c, dt, up > 0 ? g.pose : B.TUCK, up > 0 ? g.yaw : -1.4, g.roll, 0, up > 0 ? 16 + 40 * up : 18);
     c.now.pitch = lerp(turned, g.pitch + TAU * turns, up);
     if (t >= 1) Object.assign(c.now, { pose: g.pose, yaw: g.yaw, roll: g.roll, pitch: g.pitch });
-    return put(c, lerp(at.x, g.x, up), lerp(at.y, g.y, up), { face: up > 0.5 ? "happy" : "dizzy" });
+    return put(c, lerp(at.x, g.x, up), lerp(at.y, g.y, up), { under: up < 0.6, face: up > 0.5 ? "happy" : "dizzy" });
   };
 };
 
@@ -523,7 +538,7 @@ const balloon = (c: Context, hanging: boolean): Part => {
       burst = 0;
       last = land(c, 0.32);
     }
-    return put(c, x + swing * c.h * 0.25, y, { ...withBalloon(c, 0, 0.25 * swing), face: "happy", settled: still });
+    return put(c, x + swing * c.h * 0.25, y, { under: true, ...withBalloon(c, 0, 0.25 * swing), face: "happy", settled: still });
   };
 };
 

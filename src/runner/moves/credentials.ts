@@ -3,6 +3,7 @@
 import { add, smooth } from "../bit";
 import * as B from "../body";
 import type { Pose, Vec3 } from "../poses";
+import { stride, type Gait } from "../run";
 
 /** How many rolls of paper the pile takes (props/diplomas.ts), and how long
     they're in the air when he loses it (props/spill.ts). */
@@ -33,34 +34,20 @@ export const HUG: Pose = { uarmL: [0.42, -0.86, 0.3], farmL: [-0.12, -0.12, 0.98
 export const DAZED = add(B.SIT, { chest: [0, 0.94, 0.34], thighL: [0.45, 0.02, 0.9], shinL: [0.4, -0.2, 0.9], thighR: [-0.45, 0.02, 0.9], shinR: [-0.4, -0.2, 0.9] });
 export const UP = add(B.STAND, { uarmR: [-0.1, 1, 0.1], farmR: [0.02, 1, 0.05], handR: [0, 1, 0], uarmL: [0.4, -0.9, -0.2], farmL: [0.2, -0.95, -0.2], thighL: [0.12, -0.75, 0.6], shinL: [0.05, -0.8, -0.6], footL: [0, -0.9, 0.3], footR: [0, -1, 0.1] });
 
-/** Running, `a` radians through his stride, `hard` 0 → 1. */
-export const run = (a: number, hard: number, arms: boolean): Pose => {
-  const leg = (o: number): Vec3 => [0, -0.8, 0.12 + Math.sin(a + o) * (0.35 + 0.65 * hard)];
-  const shin = (o: number): Vec3 => [0, -0.8, -0.35 - 0.3 * hard + (0.35 + 0.35 * hard) * Math.sin(a + o - 0.9)];
-  const swing = Math.sin(a) * (0.4 + 0.5 * hard);
-  const pose = add(B.STAND, {
-    hips: [0, 0.98, 0.1 + 0.12 * hard],
-    spine: [0, 0.97, 0.16 * hard],
-    chest: [0, 0.96, 0.05 + 0.22 * hard],
-    neck: [0, 0.99, 0.1],
-    head: [0, 1, 0.05],
-    thighL: leg(0),
-    shinL: shin(0),
-    footL: [0.05, -0.45, 0.88],
-    thighR: leg(Math.PI),
-    shinR: shin(Math.PI),
-    footR: [-0.05, -0.45, 0.88],
-  });
+/** Running to stay on top, `steps` in; `hard` 0 → 1 is how pressed he is. */
+export const run = (steps: number, going: Gait, hard: number, arms: boolean): Pose => {
+  const pose = stride(steps, going);
   if (!arms) return pose;
   // Hard pressed, the arms stop helping and go round.
   const w = smooth(0.55, 0.9, hard);
+  const a = steps * 2.5;
   const m = (x: Vec3, y: Vec3): Vec3 => [x[0] + (y[0] - x[0]) * w, x[1] + (y[1] - x[1]) * w, x[2] + (y[2] - x[2]) * w];
-  const round = (side: number): Vec3 => [side * 0.9, 0.8 * Math.sin(a * 0.8 * side), 0.6 * Math.cos(a * 0.8)];
+  const round = (side: number): Vec3 => [side * 0.9, 0.8 * Math.sin(a * side), 0.6 * Math.cos(a)];
   return add(pose, {
-    uarmL: m([0.3, -0.75, -swing], round(1)),
-    farmL: m([0.05, -0.15, 0.9], round(1)),
-    uarmR: m([-0.3, -0.75, swing], round(-1)),
-    farmR: m([-0.05, -0.15, 0.9], round(-1)),
+    uarmL: m(pose.uarmL, round(1)),
+    farmL: m(pose.farmL, round(1)),
+    uarmR: m(pose.uarmR, round(-1)),
+    farmR: m(pose.farmR, round(-1)),
   });
 };
 /** Limp, in the drum. */

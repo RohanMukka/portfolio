@@ -22,6 +22,9 @@ export type Bit = Pick<Drawn, "face" | "props" | "mark" | "squash" | "lines" | "
   spot?: { deg: number; to?: number; across?: number };
   seat?: boolean;
   hoist?: boolean;
+  /** 0 to 1, how far into a run he is: then his feet have to keep up with
+      the ground, and his pose is hardly eased. */
+  running?: number;
   /** Still doing something (otherwise he's still by STILL). */
   busy?: boolean;
 };
