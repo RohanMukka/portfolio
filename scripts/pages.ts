@@ -8,7 +8,7 @@ const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").rep
 
 // After the build, writes dist/work/<slug>/index.html for each case study:
 // the same page, with that project's title, description and preview picture
-// (public/og/<slug>.png, from scripts/og/render.mjs). Link previews and search
+// (public/og/<slug>.jpg, from scripts/og/render.mjs). Link previews and search
 // engines read those without running any script.
 export const caseStudyPages = (site: string): Plugin => ({
   name: "case-study-pages",
@@ -33,7 +33,7 @@ export const caseStudyPages = (site: string): Plugin => ({
       page = meta(page, "og:url", url);
       page = meta(page, "og:title", name);
       page = meta(page, "og:description", project.description);
-      page = meta(page, "og:image", `${site}/og/${study.slug}.png`);
+      page = meta(page, "og:image", `${site}/og/${study.slug}.jpg`);
       page = meta(page, "og:image:alt", `${title}: ${project.tagline}`);
       const out = path.join(dir!, "work", study.slug);
       fs.mkdirSync(out, { recursive: true });
