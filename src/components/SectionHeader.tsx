@@ -95,7 +95,8 @@ const SectionHeader = ({ index, label, title, subtitle, children, className = ""
   return (
     <header ref={ref} className={`w-full text-left ${className}`}>
       <motion.div
-        className="mb-6 flex items-center gap-4 hud text-primary-secondary"
+        data-stage-safe
+        className="mb-6 w-fit flex items-center gap-4 hud text-primary-secondary"
         initial={{ opacity: 0, y: 12 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-10%" }}

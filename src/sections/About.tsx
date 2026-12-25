@@ -7,6 +7,7 @@ import { useMedia } from "../lib/useMedia";
 import { CHAPTERS, INTRO, TITLE } from "./about/chapters";
 import { PORTRAIT } from "./about/content";
 import { Rise } from "./work/shared";
+import { PAGE } from "../lib/layout";
 
 const World = lazy(() => import("./about/World"));
 
@@ -65,7 +66,7 @@ const About = () => {
 
   return (
     <section ref={section} id="about" data-chapter="about" className="relative pt-20 md:pt-24 pb-12">
-      <div className="max-w-6xl mx-auto px-6">
+      <div className={PAGE}>
         <SectionHeader index="02" label="About" title={TITLE}>
           {round && (
             <div className="flex items-start gap-5 max-w-[30rem]">
@@ -114,6 +115,16 @@ const About = () => {
                       {chapter.heading}
                     </h3>
                     <p className={`mt-4 max-w-xl text-pretty text-lg leading-relaxed ${FADE} ${lit ? "text-primary-secondary" : "text-primary-tertiary"}`}>{chapter.body}</p>
+                    {chapter.results && (
+                      <ul className="mt-8 flex flex-wrap gap-x-12 gap-y-6">
+                        {chapter.results.map((result) => (
+                          <li key={result.value}>
+                            <p className={`font-display font-extrabold text-5xl md:text-6xl tracking-[-0.05em] leading-none ${FADE} ${lit ? "text-primary-text" : "text-primary-tertiary"}`}>{result.value}</p>
+                            <p className={`mt-3 text-base ${FADE} ${lit ? "text-primary-secondary" : "text-primary-tertiary"}`}>{result.label}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </Rise>
               );
@@ -123,7 +134,7 @@ const About = () => {
           {round && (
             <div className="lg:col-span-6 relative">
               {/* Out to the window's edge on the right. */}
-              <div className="sticky top-[max(4.75rem,calc(50vh-22rem))] h-[min(calc(100vh-6rem),44rem)] -ml-6 mr-[min(-1.5rem,calc((100vw-72rem)/-2-1.5rem))]">
+              <div className="sticky top-[max(4.75rem,calc(50vh-22rem))] h-[min(calc(100vh-6rem),44rem)] -ml-6 mr-[min(-3.5rem,calc((100vw-120rem)/-2-3.5rem))]">
                 {near && (
                   <Suspense fallback={null}>
                     <World steps={rows} />

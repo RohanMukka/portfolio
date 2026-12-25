@@ -10,6 +10,8 @@ export type Chapter = {
   where: string;
   heading: string;
   body: string;
+  /** What came of a job, set large; the body leaves these out. */
+  results?: { value: string; label: string }[];
 };
 
 export const CHAPTERS: Chapter[] = [
@@ -23,7 +25,11 @@ export const CHAPTERS: Chapter[] = [
     when: "Summer 2024",
     where: "Internpe, remote",
     heading: "An ML engineering internship, the summer I graduated.",
-    body: "I tuned predictive models in Python, TensorFlow and scikit-learn until they were 20% more accurate, and reworked their preprocessing so they trained 15% faster.",
+    body: "I tuned predictive models in Python, TensorFlow and scikit-learn, and reworked their preprocessing so they trained faster.",
+    results: [
+      { value: "20%", label: "more accurate" },
+      { value: "15%", label: "faster training" },
+    ],
   },
   {
     when: "2024 — 2026",
@@ -35,7 +41,11 @@ export const CHAPTERS: Chapter[] = [
     when: "2026 — now",
     where: "University of Oklahoma",
     heading: "Software Engineer.",
-    body: "Since July 2026 I build Python automation, REST APIs and dashboards for the identity and access systems that serve 35,000+ students, faculty and staff, and I cut the latency of their SQL reports by 40%. From January to May I was a student programmer there, rebuilding a department's website with Python and React.",
+    body: "Since July 2026 I build Python automation, REST APIs and dashboards for the university's identity and access systems. From January to May I was a student programmer there, rebuilding a department's website with Python and React.",
+    results: [
+      { value: "35,000+", label: "students, faculty and staff served" },
+      { value: "40%", label: "less latency in SQL reports" },
+    ],
   },
   {
     when: "Alongside",

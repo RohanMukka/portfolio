@@ -7,6 +7,7 @@ import { ArrowDown, Send, CheckCircle2, CircleAlert, ArrowUpRight, Copy, Check }
 import { RevealLines } from '../components/SectionHeader';
 import { EMAIL, GITHUB_URL, LINKEDIN_URL, copyEmail } from '../lib/contact';
 import { RESUME_FILE, RESUME_URL } from '../lib/resume';
+import { PAGE } from '../lib/layout';
 
 // The mailbox Runner lives in: decoration, so it loads as the visitor gets near.
 const Mailbox = lazy(() => import('./contact/MailboxView'));
@@ -114,8 +115,8 @@ const FinalCTA = () => {
   };
 
   return (
-    <section id="contact" data-chapter="contact" className="relative scroll-mt-[-5.5rem] md:scroll-mt-[-7.5rem] px-6 pt-24 md:pt-32">
-      <div className="max-w-6xl mx-auto">
+    <section id="contact" data-chapter="contact" className="relative scroll-mt-[-5.5rem] md:scroll-mt-[-7.5rem] pt-24 md:pt-32">
+      <div className={PAGE}>
         <div className="flex items-center gap-4 hud text-primary-secondary">
           <span className="text-accent">05</span>
           <span className="h-px w-10 bg-primary-text/25" />
@@ -143,7 +144,7 @@ const FinalCTA = () => {
           </motion.p>
         </div>
 
-        <div ref={gridRef} className="relative pb-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
+        <div ref={gridRef} className="relative transition-[opacity,visibility] duration-300 in-data-racing:opacity-0 in-data-racing:invisible pb-8 grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16">
           <motion.div
             className="lg:col-span-6 flex flex-col gap-8"
             initial={{ opacity: 0, y: 20 }}
@@ -281,9 +282,7 @@ const FinalCTA = () => {
       </div>
 
       {/* Edge to edge, standing on the stage's floor. */}
-      <div className="-mx-6">
-        <Skyline />
-      </div>
+      <Skyline />
     </section>
   );
 };

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 
-// Tracks which section sits under a horizontal line `lineY` px from the top of
-// the viewport. An IntersectionObserver watching a 1px band replaces measuring
+// Tracks which section sits under a horizontal line, `line` of the way down
+// the viewport (0 → 1). An IntersectionObserver watching a 1px band replaces measuring
 // every section on every scroll event. Keeps the last match between sections.
-export const useActiveSection = (ids: string[], lineY: number) => {
+export const useActiveSection = (ids: string[], line: number) => {
   const [active, setActive] = useState("");
   const key = ids.join(",");
 
@@ -12,13 +12,14 @@ export const useActiveSection = (ids: string[], lineY: number) => {
 
     const observe = () => {
       observer?.disconnect();
-      const bottom = Math.max(0, window.innerHeight - lineY - 1);
+      const top = Math.round(window.innerHeight * line);
+      const bottom = Math.max(0, window.innerHeight - top - 1);
       observer = new IntersectionObserver(
         (entries) => {
           const hit = entries.find((entry) => entry.isIntersecting);
           if (hit) setActive(hit.target.id);
         },
-        { rootMargin: `-${lineY}px 0px -${bottom}px 0px` },
+        { rootMargin: `-${top}px 0px -${bottom}px 0px` },
       );
       for (const id of key.split(",")) {
         const el = document.getElementById(id);
@@ -32,7 +33,7 @@ export const useActiveSection = (ids: string[], lineY: number) => {
       window.removeEventListener("resize", observe);
       observer?.disconnect();
     };
-  }, [key, lineY]);
+  }, [key, line]);
 
   return active;
 };

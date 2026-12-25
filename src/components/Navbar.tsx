@@ -7,6 +7,7 @@ import { useModal } from "../lib/useModal";
 import { setMotionPaused, useMotionPaused } from "../lib/motion";
 import { setPageScrollPaused } from "../lib/smoothScroll";
 import { MD } from "../lib/breakpoints";
+import { PAGE } from "../lib/layout";
 import { RESUME_FILE, RESUME_URL } from "../lib/resume";
 import ThemeButton from "./ThemeButton";
 
@@ -47,7 +48,7 @@ const MotionButton = () => {
 // closes it.
 const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const active = useActiveSection(LINKS.map((l) => l.id), 100);
+  const active = useActiveSection(LINKS.map((l) => l.id), 0.4);
   const activeIndex = LINKS.findIndex((l) => l.id === active);
   const shown = isScrolled || mobileOpen;
   const menuBox = useRef<HTMLDivElement>(null);
@@ -83,7 +84,7 @@ const Navbar = ({ isScrolled = false }: { isScrolled?: boolean }) => {
       >
         <div className="nav-bar transition-[translate,visibility] duration-500 in-data-racing:-translate-y-full in-data-racing:invisible">
           <motion.div className="absolute top-0 left-0 h-px w-full bg-accent origin-left" style={{ scaleX: progress }} />
-          <div className="flex items-center justify-between gap-6 px-6 md:px-14 py-4">
+          <div className={`${PAGE} flex items-center justify-between gap-6 py-4`}>
             <a href="#" className="flex items-baseline gap-4 min-w-0">
               <span className="shrink-0 whitespace-nowrap font-display font-semibold text-lg tracking-tight text-primary-text">Rohan Mukka</span>
               {/* Hidden where the section links leave it no room (md up to lg). */}

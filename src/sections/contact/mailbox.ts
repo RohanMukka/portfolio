@@ -196,7 +196,7 @@ const wantsDoor = () => {
     case "knock":
       return t < 0.95 ? false : home;
     case "post":
-      return t > POSTED_S - 0.06 && t < 0.75;
+      return t > POSTED_S - 0.14 && t < 0.85;
     default:
       return home;
   }
