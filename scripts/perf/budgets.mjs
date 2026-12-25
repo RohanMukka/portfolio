@@ -111,6 +111,15 @@ const instrument = () => {
 };
 
 const run = async () => {
+  // Windows and macOS take Tower.tsx and tower.ts for the same module.
+  const names = new Map();
+  for (const file of fs.readdirSync("src", { recursive: true }).map(String).filter((f) => /\.tsx?$/.test(f))) {
+    const name = file.replace(/\.tsx?$/, "").toLowerCase();
+    names.set(name, [...(names.get(name) ?? []), file]);
+  }
+  const twins = [...names.values()].filter((files) => files.length > 1);
+  check("no two modules differ only in capitals", twins.length === 0, twins.length ? twins.map((t) => t.join(" / ")).join(", ") : `${names.size} modules`);
+
   // Bundles
   const assets = fs.readdirSync(path.join(DIST, "assets"));
   for (const bundle of BUNDLES) {
@@ -139,7 +148,7 @@ const run = async () => {
   const shared = fs.readdirSync(path.join(DIST, "work"));
   const bad = shared.filter((slug) => {
     const html = fs.readFileSync(path.join(DIST, "work", slug, "index.html"), "utf8");
-    return !html.includes(`/og/${slug}.png"`) || !html.includes(`/work/${slug}"`) || !fs.existsSync(path.join(DIST, "og", `${slug}.png`));
+    return !html.includes(`/og/${slug}.jpg"`) || !html.includes(`/work/${slug}"`) || !fs.existsSync(path.join(DIST, "og", `${slug}.jpg`));
   });
   check("each case study has its own link preview", shared.length > 0 && bad.length === 0, bad.length ? `missing for ${bad.join(", ")}; run npm run og` : `${shared.length} pages`);
 
@@ -201,7 +210,11 @@ const run = async () => {
       check(`${label}: no layouts at rest`, after - before === 0, `${after - before} in 3 s`);
     };
 
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // All the way down as a visitor goes, so that whatever loads on the way does.
+    for (let y = 0; y < (await page.evaluate(() => document.documentElement.scrollHeight)); y += 600) {
+      await page.evaluate((to) => window.scrollTo(0, to), y);
+      await sleep(80);
+    }
     await sleep(500);
     // The footer cards make the page's only outside requests; pointing at
     // each link loads its card. Whether the request succeeds doesn't matter
@@ -213,6 +226,10 @@ const run = async () => {
     }
     await page.mouse.move(5, 5);
     await atRest("footer");
+    // An empty page is at rest too: a part that breaks on the way down takes
+    // the rest of the page with it.
+    const gone = await page.evaluate(() => ["hero", "projects", "about", "skills", "credentials", "contact", "footer"].filter((id) => !(document.getElementById(id)?.offsetHeight > 200)));
+    check("the whole page is still there at the bottom", gone.length === 0, gone.length ? `missing: ${gone.join(", ")}` : "every section");
 
     await page.mouse.move(640, 400);
     await page.evaluate(() => {

@@ -74,7 +74,7 @@ scene. `?full` and `?lite` in the address force one or the other for the tab.
 npm run build                     # production build in dist/
 npx tsc --noEmit                  # type check
 npm run perf                      # the budgets, on the build in dist/
-npm run og                        # redraw the link previews, public/og.png and og/
+npm run og                        # redraw the link previews, public/og.jpg and og/
 npm run data:reviewguard          # rebuild the case study's numbers
 npm run train                     # train the race's network again (about a minute)
 node scripts/swing/check.mjs      # check it, and the game's rules

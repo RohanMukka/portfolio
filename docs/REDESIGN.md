@@ -315,8 +315,7 @@ after every step.
     the same place and takes over (measured: the copy doesn't move a pixel).
     They no longer animate in. Change the two files together; `npm run perf`
     has a check that their words match ("hero copy in index.html matches the
-    page"). The copy sits above the intro's plates (`z-[25]`), which open
-    behind it.
+    page"). The copy sits above the intro (`z-[25]`).
   - **The intro's first frame** (the line and the counter) is in that same
     static markup, at the middle of the space the name takes, which is
     where `HeroIntro` measures its seam: identical to a tenth of a pixel
@@ -385,10 +384,12 @@ after every step.
     **Change the inline script and its hash must change** (`npm run perf`
     fails and prints the new one). `.gitattributes` pins `index.html` to LF
     so the hash is the same on every checkout.
-  - **Link preview:** `public/og.png`, 1200×630, rendered by `npm run og`
-    (`scripts/og/render.mjs`) in the site's fonts and dark colours: the role,
-    the name, the gradient line, the claim. Re-render it when the hero's
-    copy changes. `index.html` now has `og:image` (with size and alt),
+  - **Link preview:** `public/og.jpg`, 1200×630, rendered by `npm run og`
+    (`scripts/og/render.mjs`): a photo of the site's own first screen, the
+    name in dots with Runner on it, with the role and the claim larger.
+    `public/og/<slug>.jpg` has a case study's title and first number beside
+    its small world. Re-render them when that copy or those drawings change.
+    `index.html` now has `og:image` (with size and alt),
     `twitter:card` `summary_large_image`, a canonical link, and a JSON-LD
     Person (name, job title, URL, GitHub, LinkedIn, Devpost, LeetCode; no
     school, since the owner took it off the hero). `public/sitemap.xml`
@@ -724,7 +725,7 @@ after every step.
     reaching for (the network learned to fall on purpose), a high price on
     falls from the start (it learned never to jump), and a shorter line
     (he seemed to hang on the letter, not swing).
-- **Runner in every section (2026-12-23, asked for by the owner: "more crazy, funny, creative"; waiting for the owner's review)**. One clear joke a section, about what the section is about. He can show a face on his visor, carry props (`src/runner/props`, one file each), be squashed and stretched, hide behind boxes and answer a click; `src/runner/README.md` says how. No words were added to the page.
+- **Runner in every section (2026-12-23, asked for by the owner: "more crazy, funny, creative"; approved and live)**. One clear joke a section, about what the section is about. He can show a face on his visor, carry props (`src/runner/props`, one file each), be squashed and stretched, hide behind boxes and answer a click; `src/runner/README.md` says how. No words were added to the page.
   - Hero: lands on the R, which sinks like a piano key; tries it again, runs over the letters pressing each one, a double twist onto the k of Mukka. Holding the mouse button drags him off sideways. The letters give way through `footholds` (`src/stage/store.ts`).
   - Projects: in the empty aisle beside each box he plays what the box shows (an umbrella against the rain of reviews, a page pulled out for NexusRAG, marshalling SafeFlow's crowd), and reacts to its buttons. Nobody is run over there, on purpose: it's a crowd safety project.
   - About: one short act a step. Skills: a trampoline, a sprint, a ring on his head, a cannonball; pointing at a tool's name has him act it out.
@@ -732,7 +733,7 @@ after every step.
   - Contact: the ring is a hamster wheel, then he lives in a mailbox beside the form. He covers his eyes, still, while anyone types.
   - The city: the mailbox rattles and shoots him out, the first time flat into the M. The AI is a blue Runner with an antenna, and falls asleep on the last A if he has to wait. The younger networks are smaller.
   - Between sections (`src/runner/travel.ts`): parachute, skateboard, somersault, a ring that throws him, a skydive; always a balloon on the way back up. A menu jump takes him away and brings him in late, out of breath.
-- **Third pass over the whole site (2026-12-24, asked for by the owner; waiting for the owner's review)**
+- **Third pass over the whole site (2026-12-24, asked for by the owner; approved and live)**
   - About says what the current job is: the intro names it, and its step has the résumé's facts (35,000+ people served, SQL report latency cut by 40%).
   - Skills follows the résumé of 2026-12-23. The sentence names FastAPI, Kafka, Airflow and PyTorch instead of Angular, Firebase and Jenkins, and the lists under it are the résumé's. Each new name has its joke in `skillPuns.ts`: two laps before anyone looks, a beetle on its back, an umbrella in the wind, the Statue of Liberty.
   - Contact: he drops in beside the words and rolls round the ring's inside to its foot. On phones "Available for work" sits under the ring, not on it.
@@ -742,11 +743,67 @@ after every step.
   - Scrolled past in the middle of something, he flies off with the page (`missedRing` in `travel.ts`, `thrown` in `director.ts`) instead of hanging in front of the form or vanishing.
   - The menu's Contact link stops with the whole ring in the window, and he lands in it there.
   - Left alone on purpose: Runner's acts beside the projects start with their boxes, because the two are one scene.
-- **Two leading projects in 3D (2026-12-24, local, waiting for the owner's review)**. Each runs a piece in raw WebGL2, in its own lazy chunk (`src/sections/work/try/world/`): SafeFlow's stadium and NexusRAG's room of pages. ReviewGuard keeps its rain chart. The boxes keep their outer size and place; a 3D view gets its room from the spacing inside (`tight` in `shared.tsx`). NexusRAG's words change when the page lands, not before. The flat versions stay for machines without a graphics card. NexusRAG's answer check moved from the home page to its case study.
-- **About's small world (2026-12-24, local, waiting for the owner's review)**. Beside the steps, where there was an empty strip with Runner on a line, stands a small solid world (`src/sections/about/planet.ts`, drawn by `World.tsx`, loaded when the visitor is on the way). The scroll turns it so the step's place is on top: Hyderabad, the internship from home, Oklahoma past the sea, the university, research. Runner jumps onto it from the projects, skates in, runs while it turns, flies over the sea and does his act for the step. It can be dragged round and turns back by itself. Nothing draws while it stands still. The portrait and the intro moved up beside the title; the steps keep their look and width. Below lg and without a graphics card About is as it was.
+- **Two leading projects in 3D (2026-12-24, approved and live)**. Each runs a piece in raw WebGL2, in its own lazy chunk (`src/sections/work/try/world/`): SafeFlow's stadium and NexusRAG's room of pages. ReviewGuard keeps its rain chart. The boxes keep their outer size and place; a 3D view gets its room from the spacing inside (`tight` in `shared.tsx`). NexusRAG's words change when the page lands, not before. The flat versions stay for machines without a graphics card. NexusRAG's answer check moved from the home page to its case study.
+- **About's small world (2026-12-24, approved and live)**. Beside the steps, where there was an empty strip with Runner on a line, stands a small solid world (`src/sections/about/planet.ts`, drawn by `World.tsx`, loaded when the visitor is on the way). The scroll turns it so the step's place is on top: Hyderabad, the internship from home, Oklahoma past the sea, the university, research. Runner jumps onto it from the projects, skates in, runs while it turns, flies over the sea and does his act for the step. It can be dragged round and turns back by itself. Nothing draws while it stands still. The portrait and the intro moved up beside the title; the steps keep their look and width. Below lg and without a graphics card About is as it was.
+- **The opening, faster (2026-12-25, local, waiting for the owner's review)**. The owner noticed the plain name alone for 2 to 3 seconds before the dots and the background came. Measured on the owner's laptop (Intel Arc, Chrome): everything was in within half a second except the particles' shader program, which Direct3D took 2 to 6 seconds to compile, on every visit (the browser's shader cache doesn't keep it). Now a small program that knows only the hero's shapes (`OPENING` in `particles.ts`) opens the page and the whole one takes over when it's in; each shape is called twice in it instead of three times, because drivers write every call out in full. The stage's soft glows are painted in CSS from the first paint (`.backdrop` in `index.html` and `index.css`; keep them like `THEMES` in `scene.ts`), so there's no plain page before them and the intro's two plates are gone: the loading line itself turns into the points. The build asks for the stage's files with the page (`preload-stage` in `vite.config.ts`), and the intro's minimum is 0.7 s. A new shape for the particles belongs outside `OPENING`. Direct3D also freezes everything for about half a second the first time it draws with the whole program, so that first draw waits until the name has all but formed, or for the first rest in the scrolling, and Runner sets off after it (`stageState.whole`). His files are fetched while the hero opens and he's made as the name comes together (`RunnerLayer.tsx`). He's drawn about 0.4 s after that draw: the hero counts from the stage's first frame (`stageState.drawnAt`), and the footer's city, which has a Runner of its own to make, waits until he has crossed the name (`CROSSED_MS` in `Skyline.tsx`).
+- **The name reads at rest (2026-12-25, local, waiting for the owner's review)**. The dots of the name are brighter at its blue end on dark, and fuller on paper, where only the passing shimmer was dark enough to read. The hero's top row is 16 px, with the role in the page's main colour, and the line under the claim is 18 px: a visitor asks what this person does first. `index.html` has the same markup for the first paint; change both.
+- **Skills' tower (2026-12-25, local, waiting for the owner's review)**. The four dotted rings beside the sentence said nothing about the tools. Now four solid floors stand there (`src/sections/skills/`): interfaces, services, infrastructure and models, each with a small thing for every tool the sentence names, 18 in all (a page on a screen, server racks, a belt of messages, containers and a wheel, a small network). The top floor is there from the start; the others come in out of the loose dots as the sentence reaches them, and each thing pops up as its word lights; scrolling back takes them away. Pointing at a word makes its thing hop, pointing at a thing names it. Runner drops onto the first, stands, sprints round the back and holds a floor up as he did with the rings, and the floors tilt under him. It's drawn in its own canvas (`floors.ts`, made in slices once the visitor is near) and only while something changes. Below lg the dots still make the rings; without a graphics card there's the still. The lists under it are a size larger.
+- **Something always moves in the projects (2026-12-25, local, waiting for the owner's review)**. The page holds still while a top project is read, which felt stuck. Now the project's button at the bottom fills with the scroll until the next one comes. The timing of the change is as the owner approved it. The small monospaced labels are 12 px instead of 11 with a little less space between letters, so they take the same width.
+- **Case studies in the tower's colours (2026-12-25, local, waiting for the owner's review)**. The systems were dark blue blocks on flat black. Now the blocks are lilac with a dark edge for the name, like the floors of Skills' tower, every model has its own colour (`MADE` in `casestudy/paint.ts`), the block Runner is at warms to peach, and the page has the site's soft glows (`.backdrop`) behind it. "Also built" shows the same worlds, small and whole, in place of the flat diagrams (`casestudy/Preview.tsx`): only the parts' names, large enough to read, on a flatter lens.
+- **One column (2026-12-25, local, waiting for the owner's review)**. Work lined up with the menu, but About, Skills, Credentials and Contact started 160 px further in on a laptop and more on a large screen, so the page's left edge jumped after the projects. Every section now uses `PAGE` (`src/lib/layout.ts`), and so should a new one. Skills' sentence is about a seventh larger with the room it got.
+- **"Try it" has a heading (2026-12-25, local, waiting for the owner's review)**. In NexusRAG's and SafeFlow's case studies the box stood alone in the left half. Now a heading and one line say what to do, and the box is on the right, as in ReviewGuard's results (`TRY` in `casestudy/Page.tsx`).
+- **Certificates in one line each (2026-12-25, local, waiting for the owner's review)**. Their arrows looked like links but led nowhere, and pointing at a row pushed the rest down to show what its name already said. Now each has its month, name and issuer in one row, and all six fit in a window.
+- **The race is announced (2026-12-25, local, waiting for the owner's review)**. "Race a small neural network" was 14 px grey text after the button, out of line with everything. Now it's a title in line with the page, with the owner's "Try it" after it.
+- **A page for wrong addresses (2026-12-25, local, waiting for the owner's review)**. `public/404.html` in the site's colours, with Runner lost on top of the 0, instead of Vercel's plain error page. It has its own few styles, because the built stylesheet's name changes.
+- **A project change finishes the way it was going** (`Leads.tsx`): stop
+  scrolling part way and it lands on the next project, not back on the last
+  one. Only a change that hasn't reached the words yet goes back.
+- **The menu marks the section you're looking at**: whatever crosses a line
+  0.4 of the way down the window, not one just under the menu.
+- **Runner never covers a word on his way between sections**: in the air he's
+  behind everything on the page (`under` in `travel.ts`), in front again to
+  land. Going down to About he takes the gap beside the introduction, and
+  he rides the tower's last floor up out of the window, so the list of skills
+  never has him behind it. Beside SafeFlow's box he steps right out and stands there
+  before he leaps in: half of him behind it looked like a fault.
+- **What came of each job is set large in About** (`results` in
+  `chapters.ts`), like the grades in Credentials, and the text beside it no
+  longer repeats the numbers. Only for jobs, and only figures from the résumé.
+- **The other projects say what they are**: one plain line each, from their own
+  descriptions in `projects.ts`, in place of slogans. Their list is half the
+  width, so the network's names no longer run into its arrows.
+- **The network stays faint behind a project's words during the change too**
+  (`placeSafeZones` in `scene.ts`), not only once they're in place. A change
+  finishes 0.12 s after the wheel stops; the creep of the smooth scroll counts
+  as stopped.
+- **Skills' dots draw the tower before it's built** (`floorPlan` in
+  `particles.ts`): the outline of each floor to come waits in its exact place,
+  beside the title already, and fills when the sentence gets to it. It uses the
+  tower's own numbers (`place.ts`); change them together.
+- **Runner reaches the city sooner**: once the letters are half up, and straight
+  over the window's top edge when the mailbox he's shot from is out of sight
+  or nearly. The city's canvas reaches up over the mailbox, so he comes out whole.
+- **In a project change the old words leave first** (`change.ts`): two projects'
+  lines sit at different heights, so the old ones are gone before the new come
+  through that spot. The change itself takes as long as before.
+- **Leaving the mailbox** (2026-12-25): the city's canvas is measured before Contact's mailbox is on the page, so it stopped short of it and cut Runner at the waist. It now goes by the form's last field instead. Near the top menu he drops at once rather than flying up out of sight.
+- **The paper and the recording** (2026-12-25) each filled half a screen. ReviewGuard's paper now has two of its own pages beside its title (page 1 and page 6, drawn from `paper/main.pdf` in its repo, without the authors' email addresses; draw them again if the paper changes), fanning out as they scroll in and opening the PDF. EduLens's recording has its title and text beside it, like "Try it".
+- **Blocks beside the words** (2026-12-25): each stop of a case study's walk is framed once (`frame.ts`): the picture moves over, or turns the other way, until the blocks its words name stand clear of them. What still has no room goes down into the floor with its roads, instead of being cut off by the fade at the map's edge. The mouse and the scrolling in between don't change it.
+- **The way between two stops** (2026-12-25): the camera is on a spring that sets off and comes in gently (`steer`), and while it catches up with Runner the picture moves over rather than let a block cross the words. A named block low in the window is lifted until its label shows, or seen from a little further when it would be cut at the right. The blocks he still has to cross stay up (`under` in system.ts), and the road he's on is there before the block it leads to, which waits for its room. The small maps in "Also built" now light every part, not only the walk's stops.
+- **Bright paper in the light theme** (2026-12-25): its darker rim, on the 3D stage (`post.ts`) and in `.backdrop` alike, made the cream page look grey beside the menu, so the light theme has none now. The dark theme keeps its rim.
+- **The small maps in "Also built"** (2026-12-25) had lost what each part uses. Once a map is in view its blocks light up in turn, in the walk's order, with the part's name and what it uses in the corner (`Preview.tsx`); pointing at a block shows that one.
+- **The mailbox opens first** (2026-12-25): Runner's box always rattles and opens before he leaves it, for as long as it's on screen; near the top menu he then drops out of it instead of being shot up.
+- **The other ten projects** (2026-12-25) say where each row leads: "Case study" or "Code". The one with a case study (StreamSense) comes first; it was last, looking like the rest. FitPrep and Spend Smart link their live demos, which the list left out.
+- **Safari shows the words again.** In Safari's engine the 3D stage painted over About's words and the "Also built" list, because of a sideways clip on the page's main part that the body already does. The clip is gone; Firefox and Safari's engine were both walked from top to bottom.
+- **Phones: calmer boxes, readable lists.** The project boxes tilt in with a longer perspective, so a tall one no longer bulges past the screen; the glow keeps off the skills lists and the small section labels as it does off the text.
+- **Skills backs its list with the projects.** The full list says how many projects use each tool; pointing at one lights those projects up beside it, and pointing at a project lights its tools (`skills/UsedIn.tsx`, from `data/usedIn.ts`, which only holds what each project's page here already says). Until the visitor picks one, six tools light in turn; paused, none do. A new project needs a line in `usedIn.ts`.
+- **Section titles keep their tails.** The y in "Six years" and the g in "Degrees" were cut off at the bottom in every browser, and Safari's engine cut a title off at the side while its letters rose; each line now has the room and a layer of its own (`SectionHeader.tsx`).
+- **The crystal belongs to the words.** In Credentials a thread of light runs from the row being read (or pointed at) to the crystal's nearest corner, only in the gap between the column and the crystal (`credentials/Thread.tsx`). It draws only while something moves.
+- **Software Engineer, University of Oklahoma (owner, 2026-12-25).** The role on the first screen, in the page title, description, link previews, structured data and footer is now "Software Engineer", as on the résumé, in place of "AI/ML engineer"; the employer under it is a suggestion and easy to take out (`Hero.tsx` and its copy in `index.html`).
+- **Runner leaps in from the left.** He used to drop from above onto the R, straight through the role in the corner. Now he comes in under it, in one stride from off the left edge (`landing` in `heroMoves.ts`, `aside`); where and when he lands, and everything after, are as before. A slanted drop can't clear the words: they end just above his head.
 - **Runner in About and Skills** is one journey (`src/runner/journey.ts`), shared by `scenes/about.ts` and `scenes/skills.ts`; what he does at each stop is in `journeyAbout.ts` and `journeySkills.ts`.
   - The scroll picks where he should be; he gets there on his own time and is still within 4.5 seconds.
-  - `ringPoint()` copies the Skills stack's radius, spacing and tilt from `stack()` in `src/stage/particles.ts` and its view from `src/stage/world.ts`. Change them together.
+  - `ringPoint()` and the tower's drawing share one geometry, `src/sections/skills/place.ts`.
 
 ## Upgrade plan: one step at a time
 
