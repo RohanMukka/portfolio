@@ -27,6 +27,25 @@ const devViewsCounter = (): Plugin => ({
   },
 });
 
+// The 3D stage's files are asked for with the page rather than once the main
+// script has run, so the hero's dots are there when its intro ends. At low
+// priority: the main script still comes first on a slow connection.
+const preloadStage = (): Plugin => ({
+  name: 'preload-stage',
+  apply: 'build',
+  transformIndexHtml: {
+    order: 'post',
+    handler: (_html, { bundle }) => {
+      const stage = Object.values(bundle ?? {}).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith('/src/stage/scene.ts'));
+      if (stage?.type !== 'chunk') throw new Error("preload-stage: the stage's file isn't in the build");
+      const main = Object.values(bundle!).find((c) => c.type === 'chunk' && c.isEntry)!.fileName;
+      return [stage.fileName, ...stage.imports]
+        .filter((file) => file !== main)
+        .map((file) => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, fetchpriority: 'low', href: `/${file}` }, injectTo: 'head' }));
+    },
+  },
+});
+
 export default defineConfig({
   base: '/',
   server: {
@@ -37,6 +56,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     devViewsCounter(),
+    preloadStage(),
     caseStudyPages(LIVE_SITE),
   ],
   resolve: {

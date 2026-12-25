@@ -11,6 +11,9 @@ import { mix } from "../poses";
 
 // The name has formed this long after the intro opens (scene.ts, INTRO_MS).
 const FORMED_MS = 2300;
+// (its last piece of work, which stops the page for a moment, is done by
+// this long after),
+const WHOLE_MS = 5000;
 // and a stage that loads later than that takes this long to fade in.
 const FADE_MS = 1000;
 // Runner notices the letters going at LEAVE_AT, and has gone by GONE_AT
@@ -28,8 +31,6 @@ type Point = { x: number; y: number };
 type Body = Point & { roll: number };
 
 let entered = false;
-/** When the stage was first there to be seen, or 0. */
-let drawnAt = 0;
 let height = 0;
 /** The bottom of the row of text along the top of the hero, which the run passes under. */
 let ceiling = 0;
@@ -71,10 +72,10 @@ const measure = () => {
 // this asks again shortly (not for ever: the stage may never come).
 const formed = () => {
   const open = stageState.openedAt ? performance.now() - stageState.openedAt : 0;
-  if (stageState.chapter >= 0) drawnAt ||= performance.now();
-  if (drawnAt && performance.now() - drawnAt > FADE_MS && open > FORMED_MS && "stageName" in document.documentElement.dataset) return true;
+  const { drawnAt } = stageState;
+  if (drawnAt && performance.now() - drawnAt > FADE_MS && open > FORMED_MS && (stageState.whole || open > WHOLE_MS) && "stageName" in document.documentElement.dataset) return true;
   clearTimeout(timer);
-  if (open < 20_000) timer = window.setTimeout(wakeRunner, 200);
+  if (open < 20_000) timer = window.setTimeout(wakeRunner, 60);
   return false;
 };
 
@@ -119,16 +120,20 @@ const along = (at: number): Point => {
   return { x: spots[i].x + (spots[i + 1].x - spots[i].x) * k, y: spots[i].y + (spots[i + 1].y - spots[i].y) * k };
 };
 
+/** The letters' tops in Runner's heights, y up, for the run. */
+const footings = () => footholds.spots.map(({ x, y, press }) => ({ x: x / height, y: -y / height, press: press / height }));
+
 /** The hips, and the turn of the body, for a frame of the moves. */
 const standing = (f: HeroFrame): Body => {
   const spot = along(f.at);
-  // Off the top at `above` 1, off the bottom at `below` 1.
+  // Off the left at `aside` 1, off the top at `above` 1, off the bottom at `below` 1.
+  const x = spot.x - (spot.x + height * 0.6) * f.aside;
   const room = f.at < spots.length - 2 ? Math.max(0, spot.y - ceiling - height * 1.08) : Infinity;
-  const feet = spot.y - Math.min(room, f.up * height) - (spot.y + 20) * f.above + (window.innerHeight + height * 1.2 - spot.y) * f.below;
+  const feet = spot.y - Math.min(f.planted ? Infinity : room, f.up * height) - (spot.y + 20) * f.above + (window.innerHeight + height * 1.2 - spot.y) * f.below;
   // On the ground a lean tips the body about the feet; in the air it turns about the hips.
   const grounded = Math.max(0, 1 - (f.up + f.above + f.below) * 8);
   const leg = legs(f.pose) * height * f.squash;
-  return { x: spot.x - Math.sin(f.lean) * leg * grounded, y: feet - leg * (1 + (Math.cos(f.lean) - 1) * grounded), roll: -f.lean };
+  return { x: x - Math.sin(f.lean) * leg * grounded, y: feet - leg * (1 + (Math.cos(f.lean) - 1) * grounded), roll: -f.lean };
 };
 
 /** The same, hanging from the k by the hands and streaming toward the pointer. */
@@ -143,6 +148,9 @@ const streamTo = () => {
   return Math.sign(to || 1) * Math.max(LOWEST, Math.abs(to));
 };
 
+/** The letters light him from below, less the further he is above them. */
+const glow = (f: HeroFrame) => Math.exp(-3 * Math.max(0, f.up)) * (1 - f.above) ** 6 * (1 - f.below);
+
 const track = () => footholds.spots.forEach(({ x, y }, i) => Object.assign(spots[i], { x, y }));
 
 /** Standing on the k as at rest, wherever the page has it now. */
@@ -150,7 +158,7 @@ const home = (): Drawn => {
   follow();
   track();
   const { yaw, pose, face } = HERO_REST;
-  return { ...standing(HERO_REST), anchor: "hips", height, yaw, pose, face, settled: true };
+  return { ...standing(HERO_REST), anchor: "hips", height, yaw, pose, face, glow: glow(HERO_REST), settled: true };
 };
 
 const go = (next: Mode) => {
@@ -200,8 +208,9 @@ const scene: Scene & { leaves?: (to: SceneId) => boolean } = {
       time = Math.min(LEAVING, Math.max(time, scrolled * LEAVING));
       frame = leaving(time, leftFrom);
     } else {
+      track();
       frame =
-        mode === "landing" ? landing(time)
+        mode === "landing" ? landing(time, footings())
         : mode === "encore" ? encore(time)
         : mode === "shaken" ? shaken(time)
         : mode === "poked" ? poked(time, pokes)
@@ -209,7 +218,6 @@ const scene: Scene & { leaves?: (to: SceneId) => boolean } = {
         : HERO_REST;
       frame.dents.forEach((dent, i) => pressFoothold(i, dent * height * 0.13, frame.scatters[i]));
       footholds.held = mode === "landing" && time < TOUCH ? 0 : 1;
-      track();
     }
 
     // Dragged off the letter and let back down; the body swings round after
@@ -251,8 +259,11 @@ const scene: Scene & { leaves?: (to: SceneId) => boolean } = {
       yaw: frame.yaw,
       roll: body.roll,
       pose,
-      lookAt,
+      // Over in the air the head goes with the rest.
+      lookAt: Math.abs(frame.lean) > 0.5 ? null : lookAt,
       squash: frame.squash,
+      planted: frame.planted,
+      glow: glow(frame) * (1 - drag),
       face: mode === "dragged" ? (dragged < 0.6 ? "shocked" : "effort") : frame.face,
       mark: mode === "dragged" ? "sweat" : frame.mark,
       settled,

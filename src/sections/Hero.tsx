@@ -57,14 +57,13 @@ const Corner = ({ className }: { className: string }) => (
 // The hero is the 3D stage itself: the page's data stream flows behind the
 // name, framed by viewfinder corners, with a crosshair tracking the cursor.
 // It opens with an intro (see HeroIntro): a line of colour widens as the
-// page loads, then plates slide apart from it while the stream unfolds out
-// of that same line and the name pulls into focus. Scrolling away, the copy
+// page loads, then the name and the stream unfold out of that same line. Scrolling away, the copy
 // lifts off ahead of the name while the stream pulls into About's timeline.
 //
 // The copy (the top row, the claim and the four links) doesn't wait for any
 // of that: index.html carries the same markup inside #root, so it is on
 // screen and clickable from the first paint, and React takes it over in
-// place. It sits above the intro's plates, which open behind it. Change the
+// place. It sits above the intro. Change the
 // copy or its classes here and in index.html together (npm run perf checks
 // that the two still say the same thing).
 const Hero = () => {
@@ -122,10 +121,12 @@ const Hero = () => {
         </motion.div>
 
         <motion.div style={{ opacity: topFade }} className="relative z-[25] px-6 md:px-14 pt-8 md:pt-12">
-          <div data-hero-copy className="hud grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-primary-secondary">
+          <div data-hero-copy className="hud md:text-[16px]! grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-3 text-primary-secondary">
             {/* Phones: role and availability share the first row, the degree
                 gets its own (it doesn't fit half a phone's width). */}
-            <span>AI / ML engineer</span>
+            <span className="text-primary-text whitespace-nowrap">
+              Software Engineer<span className="sr-only">,</span> <span className="block text-primary-secondary">University of Oklahoma</span>
+            </span>
             <span className="order-last md:order-none col-span-2 md:col-span-1 md:text-center">M.S. CS 2026 · 4.0</span>
             <span className="text-right">
               <span className="text-accent">●</span> Available for work
@@ -155,7 +156,7 @@ const Hero = () => {
             <p className="font-display font-semibold text-primary-text text-[clamp(1.5rem,2.4vw,2.25rem)] leading-[1.05] tracking-[-0.035em]">
               I build <em className="font-serif italic font-normal tracking-normal text-accent">AI systems</em> that can prove they work.
             </p>
-            <p className="mt-4 max-w-[560px] text-sm md:text-base text-primary-secondary leading-relaxed">
+            <p className="mt-4 max-w-[620px] text-base md:text-lg text-primary-secondary leading-relaxed">
               I took a fake-review dataset apart, threw out a date column that gave the answers away, and
               measured what was left.
             </p>

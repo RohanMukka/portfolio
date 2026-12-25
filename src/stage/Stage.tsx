@@ -113,13 +113,8 @@ const WebGLStage = () => {
   );
 };
 
-// In lite mode (no graphics card) the 3D stage gives way to its soft glows
-// painted once, which cost nothing to scroll past.
-const Stage = () =>
-  isSoftwareRendering() ? (
-    <div className="lite-backdrop fixed inset-0 -z-50 pointer-events-none" aria-hidden="true" />
-  ) : (
-    <WebGLStage />
-  );
+// In lite mode (no graphics card) there's no 3D stage: index.html's backdrop,
+// the stage's own soft glows painted once, costs nothing to scroll past.
+const Stage = () => (isSoftwareRendering() ? null : <WebGLStage />);
 
 export default Stage;

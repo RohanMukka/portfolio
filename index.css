@@ -237,7 +237,8 @@
 }
 @media (min-width: 768px) {
   .hud {
-    letter-spacing: 0.18em;
+    font-size: 12px;
+    letter-spacing: 0.12em;
   }
 }
 
@@ -247,7 +248,7 @@
     font-size: 18px;
   }
   .hud {
-    font-size: 12.5px;
+    font-size: 13.5px;
   }
 }
 
@@ -311,10 +312,13 @@ html.has-cursor select {
 }
 .cursor-hint {
   position: absolute;
-  left: 24px;
-  top: 16px;
+  left: 12px;
+  top: 32px;
+  padding: 2px 8px;
+  border-radius: 9999px;
   white-space: nowrap;
-  color: var(--text-secondary);
+  background: var(--bg-primary);
+  color: var(--text-primary);
 }
 
 .skip-link {
@@ -497,18 +501,20 @@ html[data-motion="paused"] .scroll-cue {
 [data-lite] .nav-bar {
   background: var(--bg-primary);
 }
-/* Lite mode's page background in place of the 3D stage: the stage's own
-   soft glows, painted once. */
-.lite-backdrop {
+/* The 3D stage's soft glows (THEMES in src/stage/scene.ts), painted once: the
+   page's look until the stage fades in over them, and all of it in lite mode. */
+.backdrop {
   background:
-    radial-gradient(60vmax 60vmax at 95% 0%, rgba(255, 255, 255, 0.6), transparent 70%),
-    radial-gradient(70vmax 70vmax at 0% 100%, rgba(234, 223, 205, 0.55), transparent 70%),
+    radial-gradient(110vh 110vh at 95% 7.5%, #fbfaf7, #fbfaf79c 35%, #fbfaf730 65%, #fbfaf700),
+    radial-gradient(130vh 130vh at 7.5% 95%, #efe7db, #efe7db99 35%, #efe7db2e 65%, #efe7db00),
     var(--bg-primary);
 }
-[data-theme='dark'] .lite-backdrop {
+[data-theme='dark'] .backdrop {
   background:
-    radial-gradient(60vmax 60vmax at 95% 0%, rgba(30, 58, 138, 0.55), transparent 70%),
-    radial-gradient(70vmax 70vmax at 0% 100%, rgba(49, 46, 129, 0.5), transparent 70%),
+    radial-gradient(circle farthest-corner, #0000 35%, #00000047 65%, #00000085),
+    radial-gradient(110vh 110vh at 95% 7.5%, #111d48, #111d48c0 35%, #111d4857 65%, #111d4800),
+    radial-gradient(130vh 130vh at 7.5% 95%, #17163d, #17163dbd 35%, #17163d52 65%, #17163d00),
+    radial-gradient(90vh 90vh at calc(50% - 10vh) 45%, #180c32, #180c32ba 35%, #180c324d 65%, #180c3200),
     var(--bg-primary);
 }
 
@@ -583,6 +589,10 @@ mark.found {
   background: #000;
   opacity: var(--shade, 0);
 }
+[data-theme="light"] .lean-shade {
+  background: #1d2a63;
+  opacity: calc(var(--shade, 0) * 0.45);
+}
 [data-card] {
   will-change: transform, opacity;
 }
@@ -605,7 +615,7 @@ mark.found {
    words beside it. */
 @media (min-width: 1024px) {
   .world {
-    mask-image: linear-gradient(90deg, transparent 38%, #000 52%);
+    mask-image: linear-gradient(90deg, transparent 35%, #000 40.5%);
   }
 }
 

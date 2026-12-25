@@ -33,7 +33,7 @@ import type { StagePass } from "./store";
 
 const LOOK = {
   dark: { bloom: true, grain: 0.055, vignette: 0.55, fringe: 0.6 },
-  light: { bloom: false, grain: 0.035, vignette: 0.12, fringe: 0.25 },
+  light: { bloom: false, grain: 0.035, vignette: 0, fringe: 0.25 },
 };
 
 // UnrealBloomPass(strength 0.7, radius 0.5, threshold 0.6): pixels brighter

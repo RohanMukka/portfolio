@@ -6,7 +6,7 @@ import { EASE } from "./shared";
 
 const MAX_MS = 4000; // never wait longer than this on the name's font
 const STAGE_MS = 1500; // nor this long on the 3D: the page's own name opens the hero, and the points take over when they're in
-const MIN_MS = 1200; // counted from the page's first paint: long enough to read as an intro, not a wait
+const MIN_MS = 700; // counted from the page's first paint: long enough to read as an opening, not a flash
 const HINT_MS = 2400; // long enough to also read the graphics tip
 const STEP_MS = 260; // a fast load still moves the line in steps you can see
 
@@ -70,12 +70,11 @@ const useIntroLoad = (minMs: number) => {
   return { progress, ready };
 };
 
-// The hero's opening, laid over the hero. Two plain plates cover the colour
-// panel and meet behind a solid line of its colours, which widens as the page
-// loads, with a small counter in the corner. Once everything is in, the
-// plates slide apart top and bottom to uncover the panel while the name
-// pulls into focus. Only transforms and opacity move, so the browser can run
-// it smoothly even without a graphics card.
+// The hero's opening, laid over the hero: on the page's own backdrop, a line
+// of the brand's colours widens as the page loads, with a small counter in
+// the corner. Once everything is in, the stage's points unfold out of that
+// line into the name. Only transforms and opacity move, so the browser can
+// run it smoothly even without a graphics card.
 const HeroIntro = ({ phase, nameRef, onReady, onOpened }: {
   phase: IntroPhase;
   nameRef: React.RefObject<HTMLDivElement | null>;
@@ -88,7 +87,7 @@ const HeroIntro = ({ phase, nameRef, onReady, onOpened }: {
   const counter = useTransform(progress, (v) => String(Math.round(v)).padStart(3, "0"));
   const opening = phase !== "loading";
 
-  // The plates meet at the name's middle. The intro renders after the panel,
+  // The line runs through the name's middle. The intro renders after the name,
   // so the name's ref is already set when this measures, before first paint.
   const boxRef = useRef<HTMLDivElement>(null);
   const [seam, setSeam] = useState<number | null>(null);
@@ -115,29 +114,15 @@ const HeroIntro = ({ phase, nameRef, onReady, onOpened }: {
     if (!ready) return;
     animate(progress, 100, { duration: 0.5, ease: EASE });
     onReady();
-  }, [ready, progress, onReady]);
+    const timer = setTimeout(onOpened, INTRO_OPEN.duration * 1000);
+    return () => clearTimeout(timer);
+  }, [ready, progress, onReady, onOpened]);
 
   const at = seam ?? "50%";
   const chrome = { animate: { opacity: opening ? 0 : 1 }, transition: { duration: 0.4, ease: "easeOut" as const } };
 
   return (
     <div ref={boxRef} className="absolute inset-0 z-20 pointer-events-none" aria-hidden="true">
-      <motion.div
-        className="absolute inset-x-0 top-0 bg-background"
-        style={{ height: at }}
-        initial={false}
-        animate={{ transform: opening ? "translateY(-100%)" : "translateY(0%)" }}
-        transition={INTRO_OPEN}
-        onAnimationComplete={() => opening && onOpened()}
-      />
-      <motion.div
-        className="absolute inset-x-0 bottom-0 bg-background"
-        style={{ top: at }}
-        initial={false}
-        animate={{ transform: opening ? "translateY(100%)" : "translateY(0%)" }}
-        transition={INTRO_OPEN}
-      />
-
       <motion.div className="absolute inset-x-2.5 md:inset-x-3.5 h-2 -mt-1" style={{ top: at }} initial={false} {...chrome}>
         <motion.div
           className="h-full rounded-full bg-[linear-gradient(90deg,#3b6cff,#e0457b_55%,#ff7a3d)]"
