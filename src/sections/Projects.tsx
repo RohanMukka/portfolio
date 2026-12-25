@@ -81,7 +81,7 @@ const Projects = () => {
               type="button"
               onClick={() => setAll(!all)}
               aria-expanded={all}
-              className="mt-6 inline-flex items-center gap-2 py-2 text-sm font-semibold text-primary-text hover:text-accent transition-colors"
+              className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-primary-text/25 text-sm font-medium text-primary-text hover:border-accent hover:text-accent transition-colors"
             >
               {all ? 'Show fewer' : `Show the other ${REST.length} projects`}
               <ChevronDown size={16} className={`transition-transform duration-300 ${all ? 'rotate-180' : ''}`} />

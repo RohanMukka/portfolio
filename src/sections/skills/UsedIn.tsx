@@ -18,6 +18,14 @@ const EVERY = 2600;
 
 type Pick = { tool?: string; project?: string };
 
+// Without it the small numbers read as footnotes. A screen reader gets the
+// projects' names with each tool instead.
+const Key = ({ className }: { className: string }) => (
+  <p className={`text-sm text-primary-secondary ${className}`} aria-hidden="true">
+    The small number by a tool is how many of my projects use it.
+  </p>
+);
+
 const linkOf = (title: string) =>
   hasCaseStudy(title)
     ? caseStudyLink(title)
@@ -113,6 +121,7 @@ const UsedIn = () => {
             )}
           </div>
         ))}
+        <Key className="lg:hidden col-span-2" />
       </div>
 
       <div className="hidden lg:block lg:col-span-6 xl:pl-8">
@@ -135,6 +144,7 @@ const UsedIn = () => {
             </li>
           ))}
         </ul>
+        <Key className="mt-5" />
       </div>
     </div>
   );
