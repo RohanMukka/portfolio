@@ -15,7 +15,9 @@
 //   axe       no WCAG 2.2 A/AA violations beyond the ones listed as known
 //
 // It counts things rather than timing them, so it holds on a CI machine
-// with no graphics card (software WebGL) as well as on a laptop.
+// with no graphics card (software WebGL) as well as on a laptop. Such a
+// machine draws the footer's city a few times a second, so its entrance
+// takes minutes there instead of seconds: it's given the time (SETTLE_MS).
 //
 //   npm run build && npm run perf
 //
@@ -43,6 +45,8 @@ const BUNDLES = [
   { name: "stylesheet", match: /^index-.*\.css$/, maxKb: 14 },
   { name: "ReviewGuard results script", match: /^ReviewGuardProof-.*\.js$/, maxKb: 11 },
 ];
+// How long the page may take to come to rest.
+const SETTLE_MS = process.env.SOFTWARE_GL ? 300000 : 40000;
 // Known WCAG violations to tolerate (none: any violation fails).
 const KNOWN_AXE = new Set();
 
@@ -94,9 +98,11 @@ const server = http.createServer((req, res) => {
 const instrument = () => {
   window.__draws = [];
   window.__rafRequests = 0;
+  window.__lastRaf = -Infinity;
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) => {
     window.__rafRequests++;
+    window.__lastRaf = performance.now();
     return raf(cb);
   };
   for (const Context of [WebGLRenderingContext, WebGL2RenderingContext]) {
@@ -184,11 +190,11 @@ const run = async () => {
     const drew = await page.waitForFunction(() => window.__draws.length > 0, { timeout: 5000 }).then(() => true, () => false);
     check("stage draws after the intro", drew, drew ? "the 3D stage is running" : "no WebGL draws at all; is WebGL available?");
 
-    // Settled: no draw for 2 s (stage asleep).
-    const settle = async (timeout = 40000) => {
+    // Settled: no draw and no animation frame asked for in 2 s (stage asleep).
+    const settle = async () => {
       const start = Date.now();
-      while (Date.now() - start < timeout) {
-        const quiet = await page.evaluate(() => (window.__draws.length ? performance.now() - window.__draws.at(-1) : Infinity));
+      while (Date.now() - start < SETTLE_MS) {
+        const quiet = await page.evaluate(() => performance.now() - Math.max(window.__lastRaf, window.__draws.at(-1) ?? -Infinity));
         if (quiet > 2000) return true;
         await sleep(250);
       }
@@ -204,7 +210,7 @@ const run = async () => {
       await sleep(3000);
       const after = await layouts();
       const c = await page.evaluate(() => ({ draws: window.__draws.length, raf: window.__rafRequests }));
-      check(`${label}: settles`, settled, settled ? "stage asleep" : "still drawing after 40 s");
+      check(`${label}: settles`, settled, settled ? "stage asleep" : `still moving after ${SETTLE_MS / 1000} s`);
       check(`${label}: no draw calls at rest`, c.draws === 0, `${c.draws} in 3 s`);
       check(`${label}: no animation frames at rest`, c.raf === 0, `${c.raf} requested in 3 s`);
       check(`${label}: no layouts at rest`, after - before === 0, `${after - before} in 3 s`);
