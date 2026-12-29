@@ -726,13 +726,14 @@ export const makePlay = (wake: () => void) => {
       }
 
       if (phase === "down") {
-        if (!carried(dt)) pulled();
+        const on = carried(dt);
+        if (!on) pulled();
         const side = Math.sign(wrap(roll)) || 1;
         const up = clamp((time - DOWN_S) / UP_S);
         const k = up * up * (3 - 2 * up);
         roll += (side * (Math.PI / 2) * (1 - k) - roll) * toward(20, dt);
         want = up > 0 ? mix(M.SPLAT, M.landing(0.9), k) : M.SPLAT;
-        y = (ledge?.top ?? floor()) - h * (FLAT + (0.34 - FLAT) * k) - Math.sin(Math.PI * k) * h * 0.05;
+        if (on) y = (ledge?.top ?? floor()) - h * (FLAT + (0.34 - FLAT) * k) - Math.sin(Math.PI * k) * h * 0.05;
         face = up > 0.5 ? (throws > 3 ? "angry" : "effort") : "dizzy";
         if (time < DOWN_S + 0.3) props = stars(time);
         rate = 14;
@@ -793,7 +794,7 @@ export const makePlay = (wake: () => void) => {
         pose = mix(pose, want, toward(rate, dt));
         yaw += (facing - yaw) * toward(9, dt);
         const lean = roll - slide * 0.22 + sway;
-        y = now.y;
+        if ((phase as Phase) === "stand") y = now.y;
         if (goal !== null && Math.abs(goal - x) < h * 0.12) {
           goal = null;
           vx *= 0.4;
@@ -805,7 +806,9 @@ export const makePlay = (wake: () => void) => {
           rest();
         }
         settled = time > 1.4 && !running && !vx && !flex && !dizzy && !ringing && Math.abs(facing - yaw) < 0.01 && !(throws > 3 && time < 2.1);
-        return { x, y: (ledge?.top ?? floor()) - off, anchor: "feet", height: h, yaw, roll: lean, pose, face, mark, props, lookAt, squash: 1 + flex, settled };
+        // Off it, or jumping, he goes on from where he is.
+        const up = (phase as Phase) !== "stand";
+        return { x, y: up ? y : (ledge?.top ?? floor()) - off, anchor: up ? "hips" : "feet", height: h, yaw, roll: lean, pose, face, mark, props, lookAt, squash: 1 + flex, settled };
       }
       alone = 0;
       pose = mix(pose, want, toward(rate, dt));
