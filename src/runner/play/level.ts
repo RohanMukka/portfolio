@@ -3,6 +3,7 @@
 // Read from the page as it is, never changed, apart from the little dip a
 // thing makes when he lands on it.
 
+import { pagePosition } from "../../stage/name";
 import { footholds, pressFoothold, stageState } from "../../stage/store";
 
 export type Ledge = {
@@ -12,6 +13,19 @@ export type Ledge = {
   top: number;
   /** He lands on it, this hard (0 to 1). */
   hit?: (hard: number) => void;
+  /** Where along it, from its left, there's something under both feet, if
+      that isn't everywhere: a letter isn't as high all the way across. */
+  firm?: [from: number, to: number][];
+};
+/** The nearest place to `x` along a ledge with something under his feet. */
+export const footing = ({ left, firm }: Ledge, x: number): number => {
+  let near = Infinity;
+  let best = x;
+  for (const [from, to] of firm ?? []) {
+    const at = Math.min(left + to, Math.max(left + from, x));
+    if (Math.abs(at - x) < near) [best, near] = [at, Math.abs(at - x)];
+  }
+  return best;
 };
 type Found = Ledge & { el: Element; dx: number; dy: number; width: number };
 export type Words = { left: number; right: number; top: number; bottom: number };
@@ -58,24 +72,78 @@ const dip = (el: Element, hard: number) => {
   el.animate([{ translate: "0 0" }, { translate: `0 ${by}px`, offset: 0.22 }, { translate: `0 ${-by * 0.35}px`, offset: 0.55 }, { translate: "0 0" }], { duration: 460, easing: "ease-out", composite: "add" });
 };
 
-/** The tops of the name's letters: capitals and the round ones all the way
-    across, the tall ones' stems apart (footholds has those, and moves them). */
-const nameTops = (): Ledge[] => {
+type Top = Ledge & { x: number; y: number; width: number };
+/** Each letter of the name as it's drawn in points: how high it is, and where
+    along it the top is that high. The tall ones have two: the stem, and the
+    rest at the height of an x. From layout, as the points are (stage/name.ts):
+    the page's own letters, unseen behind them, rise toward the pointer. */
+const nameTops = (): Top[] => {
   const heading = document.querySelector<HTMLElement>("[data-hero-name]");
-  if (!heading || !pen) return [];
+  const page = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!heading || !page) return [];
   const style = getComputedStyle(heading);
   const size = parseFloat(style.fontSize);
   const line = parseFloat(style.lineHeight) || size * 0.8;
-  pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-  const low = pen.measureText("x").actualBoundingBoxAscent;
+  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  page.font = font;
+  const low = page.measureText("x").actualBoundingBoxAscent;
+  const slack = size * 0.03;
+  const foot = size * 0.04;
+  const found = new Map<string, Ledge[]>(); // from the letter's origin
+  const topsOf = (char: string): Ledge[] => {
+    const ink = page.measureText(char);
+    const pad = Math.ceil(ink.actualBoundingBoxLeft) + 2;
+    const width = pad + Math.ceil(ink.actualBoundingBoxRight) + 2;
+    const high = Math.ceil(ink.actualBoundingBoxAscent) + 2;
+    page.canvas.width = width;
+    page.canvas.height = high;
+    page.font = font;
+    page.fillText(char, pad, high);
+    const { data } = page.getImageData(0, 0, width, high);
+    const inked = (x: number, y: number) => data[(y * width + x) * 4 + 3] > 128;
+    /** Where the topmost ink of a column, under the line `from` above the baseline, is within reach of that line. */
+    const level = (from: number): Ledge | null => {
+      const firm: [number, number][] = [];
+      let left = Infinity;
+      let right = 0;
+      const line = Math.max(0, Math.round(high - from));
+      for (let x = 0; x < width; x++) {
+        let y = line;
+        while (y < high && !inked(x, y)) y++;
+        if (y === high) continue;
+        left = Math.min(left, x - pad);
+        right = x - pad;
+        // Within a letter's stem isn't on top of anything.
+        if (y - line > slack || (line > 3 && inked(x, line - 3 - Math.round(slack)))) continue;
+        const last = firm[firm.length - 1];
+        if (last && last[1] === x - pad - 1) last[1] = x - pad;
+        else firm.push([x - pad, x - pad]);
+      }
+      // His weight is over it, not over its edge.
+      const inside = firm.map(([a, b]): [number, number] => {
+        const by = Math.min(foot, (b - a) / 2);
+        return [a + by - left, b - by - left];
+      });
+      return firm.length ? { left, right, top: -from, firm: inside } : null;
+    };
+    const tall = ink.actualBoundingBoxAscent;
+    if (/[A-Z]/.test(char) || tall < low * 1.12) return [level(tall)].filter((l) => l !== null);
+    const [stem, rest] = [level(tall), level(low)];
+    // The stem is no wider than where it's that high.
+    if (stem) {
+      const [from, to] = stem.firm![0];
+      Object.assign(stem, { left: stem.left + from - foot, right: stem.left + to + foot, firm: [[foot, foot + to - from]] });
+    }
+    return [stem, rest].filter((l) => l !== null);
+  };
+  const metrics = page.measureText("R");
+  const baseline = (line - (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent)) / 2 + metrics.fontBoundingBoxAscent;
   return [...heading.children].flatMap((word) =>
-    [...word.children].map((letter) => {
+    ([...word.children] as HTMLElement[]).flatMap((letter) => {
       const char = letter.textContent ?? "";
-      const ink = pen!.measureText(char);
-      const box = letter.getBoundingClientRect();
-      const baseline = box.top + (line - (ink.fontBoundingBoxAscent + ink.fontBoundingBoxDescent)) / 2 + ink.fontBoundingBoxAscent;
-      const up = /[A-Z]/.test(char) ? ink.actualBoundingBoxAscent : low;
-      return { left: box.left - ink.actualBoundingBoxLeft, right: box.left + ink.actualBoundingBoxRight, top: baseline - up };
+      if (!found.has(char)) found.set(char, topsOf(char));
+      const at = pagePosition(letter);
+      return found.get(char)!.map((l) => ({ ...l, x: at.x + l.left, y: at.y + baseline + l.top, width: l.right - l.left }));
     }),
   );
 };
@@ -85,17 +153,24 @@ type Struck = { t: number; hard: number };
 
 export const makeLevel = () => {
   let found: Found[] = [];
-  let name: Ledge[] = [];
-  let nameY = 0;
+  let name: Top[] = [];
+  let nameSize = "";
   let readAt = -Infinity;
   let readY = 0;
   const struck = new Map<number, Struck>();
 
   const read = () => {
     readAt = performance.now();
-    readY = nameY = window.scrollY;
+    readY = window.scrollY;
     found = [];
-    name = stageState.chapter > 0.05 ? [] : nameTops();
+    // Its letters are where they were unless the window has changed.
+    const size = `${innerWidth} ${innerHeight}`;
+    if (footholds.on && stageState.chapter <= 0.05 && size !== nameSize) {
+      const had = name;
+      name = nameTops();
+      nameSize = size;
+      if (had.length === name.length) name = had.map((l, i) => Object.assign(l, name[i]));
+    }
     for (const el of document.querySelectorAll(THINGS)) {
       const box = el.getBoundingClientRect();
       if (box.width < NARROW || box.height < 8 || box.bottom < -innerHeight || box.top > innerHeight * 2) continue;
@@ -117,12 +192,29 @@ export const makeLevel = () => {
     }
   };
 
-  const letters: Ledge[] = footholds.spots.map((_, i) => ({ left: 0, right: 0, top: 0, hit: (hard) => void struck.set(i, { t: 0, hard }) }));
+  /** Puts the letters where the stage has them now. */
+  const placeName = () => {
+    for (const l of name) {
+      const middle = l.x + l.width / 2;
+      let near = 0;
+      let under = -1;
+      footholds.spots.forEach((spot, i) => {
+        if (Math.abs(spot.restX - middle) < Math.abs(footholds.spots[near].restX - middle)) near = i;
+        if (spot.restX > l.x && spot.restX < l.x + l.width && Math.abs(spot.restY - l.y) < 4) under = i;
+      });
+      const { restX, restY, x, y, press } = footholds.spots[under < 0 ? near : under];
+      l.left = l.x + x - restX;
+      l.right = l.left + l.width;
+      // One he can press down takes him with it.
+      l.top = l.y + y - restY - (under < 0 ? press : 0);
+      l.hit = under < 0 ? undefined : (hard) => void struck.set(under, { t: 0, hard });
+    }
+  };
 
   return {
     /** Everything there is to stand on now. Things found keep being the same
         objects until the page is read again. */
-    ledges: (height: number): Ledge[] => {
+    ledges: (): Ledge[] => {
       if (performance.now() - readAt > 900 || Math.abs(window.scrollY - readY) > innerHeight * 0.4) {
         const had = found;
         read();
@@ -140,12 +232,8 @@ export const makeLevel = () => {
         }
       // The name is only there while its letters are.
       if (!footholds.on || stageState.chapter > 0.05) return found;
-      footholds.spots.forEach(({ x, y }, i) => Object.assign(letters[i], { left: x - height * 0.24, right: x + height * 0.24, top: y }));
-      if (nameY !== window.scrollY) {
-        name = nameTops();
-        nameY = window.scrollY;
-      }
-      return [...letters, ...name, ...found];
+      placeName();
+      return [...name, ...found];
     },
     /** The end of each section, all the way across: what catches him when
         there's nothing else. */

@@ -12,7 +12,7 @@ const SAMPLE_WIDTH = 720; // canvas pixels across the whole name
 export type NamePoints = { points: Float32Array; count: number; seam: number };
 
 // Where an element sits on the page, before any transforms.
-const pagePosition = (el: HTMLElement) => {
+export const pagePosition = (el: HTMLElement) => {
   let x = 0;
   let y = 0;
   for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) {

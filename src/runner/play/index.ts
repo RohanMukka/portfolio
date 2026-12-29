@@ -10,7 +10,7 @@ import type { Face, Mount } from "../figure";
 import type { Mark } from "../extras";
 import { mix, type Pose, type Vec3 } from "../poses";
 import { gait, lift, stride } from "../run";
-import { makeLevel, type Ledge, type Words } from "./level";
+import { footing, makeLevel, type Ledge, type Words } from "./level";
 import type { Keys } from "./keys";
 import * as M from "./moves";
 
@@ -151,12 +151,14 @@ export const makePlay = (wake: () => void) => {
 
   /** Would he be in front of any of these words, standing there? */
   const covers = (words: Words[], at: number, hips = y) => words.some((w) => w.left < at + h * 0.3 && w.right > at - h * 0.3 && w.top < hips + h * 0.36 && w.bottom > hips - h * 0.5);
+  /** Is there something under his feet there? */
+  const firm = (l: Ledge | null, at: number) => !l || Math.abs(footing(l, at) - at) < 1;
   /** The nearest place along here that isn't, or null. */
   const clear = (words: Words[]): number | null => {
     const from = Math.max(h * EDGE, ledge?.left ?? 0);
     const until = Math.min(innerWidth - h * EDGE, ledge?.right ?? Infinity);
     for (let by = 0; by < innerWidth; by += h * 0.2)
-      for (const at of [x + by, x - by]) if (at >= from && at <= until && !covers(words, at)) return at;
+      for (const at of [x + by, x - by]) if (at >= from && at <= until && firm(ledge, at) && !covers(words, at)) return at;
     return null;
   };
 
@@ -168,20 +170,24 @@ export const makePlay = (wake: () => void) => {
     // Lying, he takes up more of the line.
     if (!(phase === "down" ? [-0.3, 0, 0.3] : [0]).some((by) => covers(words, x + by * h, here))) return;
     let near = Infinity;
-    for (const l of [null, ...level.ledges(h)]) {
+    for (const l of [null, ...level.ledges()]) {
       const hips = (l?.top ?? floor()) - h * LEG;
       if (l && (l.top < h * 1.1 || l.top > floor() - 8)) continue;
       const from = Math.max(h * EDGE, l?.left ?? 0);
       const until = Math.min(innerWidth - h * EDGE, l?.right ?? Infinity);
       for (let at = from; at <= until; at += h * 0.1) {
         const far = Math.hypot(at - x, hips - y);
-        if (far >= near || covers(words, at, hips)) continue;
+        if (far >= near || !firm(l, at) || covers(words, at, hips)) continue;
         near = far;
         hop = { x: at, y: hips, ledge: l, s: 0 };
       }
     }
     if (!hop) return leave();
-    hop.s = clamp(0.24 + (near / h) * 0.05, 0.28, 0.42);
+    bound(hop, near);
+  };
+  const bound = (there: NonNullable<typeof hop>, far: number) => {
+    hop = there;
+    hop.s = clamp(0.24 + (far / h) * 0.05, 0.28, 0.42);
     spin = vx = 0;
     ledge = null;
     jolt(-1.6);
@@ -282,7 +288,7 @@ export const makePlay = (wake: () => void) => {
 
   const under = (before: number, now: number): Ledge | null => {
     let best: Ledge | null = null;
-    for (const l of level.ledges(h)) {
+    for (const l of level.ledges()) {
       if (l.top < h * 0.7 || l.top > floor() - 8 || x < l.left - 4 || x > l.right + 4) continue;
       if (before <= l.top + 3 && now >= l.top && (!best || l.top < best.top)) best = l;
     }
@@ -292,7 +298,7 @@ export const makePlay = (wake: () => void) => {
   /** On the way over there; the page may scroll under him meanwhile. */
   const over = (dt: number) => {
     const { ledge: on, s } = hop!;
-    if (on) level.ledges(h);
+    if (on) level.ledges();
     const left = Math.max(dt, s - time + dt);
     const end = (on?.top ?? floor()) - h * LEG;
     const k = Math.min(1, dt / left);
@@ -343,6 +349,9 @@ export const makePlay = (wake: () => void) => {
     const tilt = wrap(roll);
     y = top - spanY();
     const feet = Math.abs(tilt) < 0.65;
+    // Between a letter's uprights, or off its shoulder: on to where it holds him.
+    const sure = on ? footing(on, x) : x;
+    if (on && Math.abs(sure - x) > h * 0.15) return bound({ x: sure, y: top - h * LEG, ledge: on, s: 0 }, Math.abs(sure - x));
     if (hard > (feet ? 13 : BOUNCE) && bounces < 3) {
       bounces += 1;
       jolt(hard * 0.35);
@@ -372,8 +381,12 @@ export const makePlay = (wake: () => void) => {
   /** What he stands or lies on, as the page moves it; false once it's no
       place to be. */
   const carried = (dt: number): boolean => {
+    if (ledge) level.ledges();
     x += vx * dt;
-    if (steering && phase === "stand") {
+    const sure = ledge ? footing(ledge, x) : x;
+    if (Math.abs(sure - x) > 0.5 && goal === null && !(steering && keys.side)) {
+      vx += (clamp((sure - x) * 9, -3 * h, 3 * h) - vx) * toward(14, dt);
+    } else if (steering && phase === "stand") {
       vx += (keys.side * SPRINT * h - vx) * toward(keys.side && Math.sign(vx) !== -keys.side ? 9 : 13, dt);
       if (!keys.side && Math.abs(vx) < 4) vx = 0;
     } else if (goal === null) {
@@ -468,7 +481,7 @@ export const makePlay = (wake: () => void) => {
     if (vy <= 0) return;
     const now = y + LEG * h;
     let on: Ledge | null = null;
-    for (const l of [...level.ledges(h), ...level.floors(), ...(base ? [base] : [])]) {
+    for (const l of [...level.ledges(), ...level.floors(), ...(base ? [base] : [])]) {
       if (x < l.left - h * 0.06 || x > l.right + h * 0.06) continue;
       if (before <= l.top + 3 && now >= l.top && (!on || l.top < on.top)) on = l;
     }
