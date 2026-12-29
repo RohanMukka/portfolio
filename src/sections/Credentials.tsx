@@ -4,7 +4,6 @@ import LiteStill from "../components/LiteStill";
 import SectionHeader from "../components/SectionHeader";
 import { certificationsByDate } from "../data/certifications";
 import { PAGE } from "../lib/layout";
-import Thread from "./credentials/Thread";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const GRADIENT = "linear-gradient(180deg, #1d3fbf, #e0457b 55%, #ff7a3d)";
@@ -38,7 +37,6 @@ const degrees = [
 // compact ledger.
 const Credentials = () => {
   const listRef = useRef<HTMLOListElement>(null);
-  const column = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: listRef, offset: ["start 80%", "end 60%"] });
   const fill = useSpring(scrollYProgress, { stiffness: 120, damping: 30 });
 
@@ -49,11 +47,10 @@ const Credentials = () => {
 
         {/* data-stage-safe: the 3D swarm fades behind this column (src/stage/scene.ts). */}
         <div className="relative">
-          <Thread list={column} />
           <div className="hidden lg:block absolute inset-y-0 right-0 w-[33%]">
             <LiteStill shape="crystal" className="sticky top-[24vh]" />
           </div>
-          <div ref={column} data-stage-safe className="lg:w-[62%]">
+          <div data-stage-safe className="lg:w-[62%]">
             <ol ref={listRef} className="relative">
               <span className="absolute left-[7px] top-0 bottom-0 w-px bg-primary-text/10" aria-hidden="true" />
               <motion.span
@@ -65,7 +62,6 @@ const Credentials = () => {
               {degrees.map((d, i) => (
                 <motion.li
                   key={d.school}
-                  data-row
                   className="group relative grid grid-cols-[1.5rem_1fr] sm:grid-cols-[1.5rem_1fr_auto] gap-x-6 gap-y-4 py-8 md:py-10"
                   initial={{ opacity: 0, y: 30 }}
                   whileInView={{ opacity: 1, y: 0 }}
@@ -87,7 +83,7 @@ const Credentials = () => {
                   </div>
 
                   <div className="col-start-2 sm:col-start-auto sm:text-right">
-                    <p data-row-end className="font-display font-extrabold text-5xl md:text-6xl tracking-[-0.05em] leading-none text-primary-text">{d.gpa}</p>
+                    <p className="font-display font-extrabold text-5xl md:text-6xl tracking-[-0.05em] leading-none text-primary-text">{d.gpa}</p>
                     <p className="mt-2 hud text-primary-tertiary">GPA / {d.scale}</p>
                   </div>
 
@@ -105,7 +101,7 @@ const Credentials = () => {
               <p className="hud text-primary-tertiary mb-4">Certifications ({String(certificationsByDate.length).padStart(2, "0")})</p>
               <ol className="border-t border-primary-text/10">
                 {certificationsByDate.map((c) => (
-                  <li key={c.name} data-row className="group relative border-b border-primary-text/10 grid sm:grid-cols-[5.5rem_1fr] xl:grid-cols-[5.5rem_1fr_auto] items-baseline gap-x-4 gap-y-1 py-4">
+                  <li key={c.name} className="group relative border-b border-primary-text/10 grid sm:grid-cols-[5.5rem_1fr] xl:grid-cols-[5.5rem_1fr_auto] items-baseline gap-x-4 gap-y-1 py-4">
                     <span className="hud text-accent">{c.issued}</span>
                     <h3 className="font-display text-xl md:text-2xl font-bold tracking-[-0.03em] leading-tight text-primary-text transition-transform duration-500 group-hover:translate-x-2">{c.name}</h3>
                     <p className="text-sm text-primary-secondary sm:col-start-2 xl:col-start-auto xl:text-right">
